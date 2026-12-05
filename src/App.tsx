@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { AudioPlayerContext, createAudioPlayer } from '@/lib/audio-player'
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase'
 import { createStudyApi, readProfile } from '@/lib/study-api'
-import { groupName, groups, type GroupId, type Profile, type StudyRepository } from '@/lib/study'
+import { ChoirDirectoryContext, demoDirectory } from '@/lib/choir-directory'
+import { groupName, type GroupId, type Profile, type StudyRepository } from '@/lib/study'
 import { useLoad } from '@/lib/use-load'
 import Dashboard from '@/components/dashboard'
 
@@ -62,6 +63,9 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
     const route = getRoute(profile.isAdmin)
     return { route, studyLocation: route.section.id === 'study-files' ? route.hash : readStudyLocation(studyLocationKey) }
   })
+  const [directory, setDirectory] = useState(profile.directory ?? demoDirectory)
+  const { groups, roles } = directory
+  const identity = profile.isAdmin ? 'Admin' : roles.find(role => role.id === (profile.roleId ?? profile.role))?.name
   const [revision, setRevision] = useState(0)
   const [audioPlayer] = useState(createAudioPlayer)
 
@@ -85,7 +89,7 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
   }, [studyLocation, studyLocationKey])
 
   const shared = { profile, repository, revision, onChange: () => setRevision((value) => value + 1) }
-  return <AudioPlayerContext value={audioPlayer}>
+  return <ChoirDirectoryContext value={directory}><AudioPlayerContext value={audioPlayer}>
     <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
       <header className="workspace-header">
@@ -95,7 +99,7 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
             {demo ? <label className="role-select"><Users size={16} /><select aria-label="Demo role" value={profile.groupId ?? 'organizer'} onChange={(event) => onRole?.(event.target.value === 'organizer' ? null : event.target.value as GroupId)}>
               <option value="organizer">Demo organizer</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name} demo</option>)}
             </select><ChevronDown size={14} /></label> : <div className="workspace-identity">
-              <strong>{profile.name}</strong><small>{profile.isAdmin ? 'Admin' : profile.role === 'organizer' ? 'Organizer' : groupName(profile.groupId)}</small>
+              <strong>{profile.name}</strong><small>{[identity, profile.groupId && groupName(profile.groupId, groups)].filter(Boolean).join(' · ')}</small>
             </div>}
             <Button variant="ghost" size="icon" className="exit-button" onClick={onExit} aria-label={demo ? 'Exit demo' : 'Sign out'} title={demo ? 'Exit demo' : 'Sign out'}><LogOut /></Button>
           </div>
@@ -110,33 +114,23 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
       </header>
       <main className="workspace-main" id="main-content" tabIndex={-1}>
         <Suspense fallback={<p className="route-loading" role="status">Loading {route.section.label.toLowerCase()}…</p>}>
-          {route.section.id === 'accounts' && profile.isAdmin && userId ? <Accounts userId={userId} onProfileChange={onProfileChange} /> :
+          {route.section.id === 'accounts' && profile.isAdmin && userId ? <Accounts userId={userId} onDirectoryChange={setDirectory} onProfileChange={onProfileChange} /> :
             route.section.id === 'study-files' ? <Library {...shared} piece={route.piece} folderId={route.folder} fileId={route.file} /> : route.section.id === 'practice' ? <Practice key={`${profile.groupId ?? 'organizer'}:${route.session ?? ''}`} {...shared} session={route.session} /> : <Dashboard key={profile.groupId ?? 'organizer'} {...shared} />}
         </Suspense>
       </main>
       <AudioPlayerDock />
     </div>
-  </AudioPlayerContext>
+  </AudioPlayerContext></ChoirDirectoryContext>
 }
 
 type AuthState = { status: 'loading' | 'error' } | { status: 'ready'; db: SupabaseClient; userId: string | null }
-type AuthForm = 'sign-in' | 'register' | 'forgot-password' | 'reset-password'
+type AuthForm = 'sign-in' | 'forgot-password' | 'reset-password'
 
 const authFormLabels: Record<AuthForm, { heading: string; submit: string; pending: string }> = {
   'sign-in': { heading: 'Sign in to Canta', submit: 'Sign in', pending: 'Signing in…' },
-  register: { heading: 'Create your account', submit: 'Create account', pending: 'Creating account…' },
   'forgot-password': { heading: 'Forgot your password?', submit: 'Send reset link', pending: 'Sending…' },
   'reset-password': { heading: 'Set a new password', submit: 'Save new password', pending: 'Saving…' },
 }
-
-const registrationErrors = new Map([
-  ['weak_password', 'Choose a stronger password and try again.'],
-  ['signup_disabled', 'Registration is closed. Contact the Canta organizer to get an account.'],
-  ['over_email_send_rate_limit', 'Too many confirmation emails were requested. Wait and try again.'],
-  ['over_request_rate_limit', 'Too many requests. Wait and try again.'],
-  ['email_address_not_authorized', 'Canta could not send a confirmation email to this address. Contact the organizer.'],
-  ['email_address_invalid', 'Enter a valid email address and try again.'],
-])
 
 const passwordResetErrors = new Map([
   ['weak_password', 'Choose a stronger password and try again.'],
@@ -160,7 +154,6 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
   const userId = auth.status === 'ready' ? auth.userId : null
   const workspaceUserId = form === 'sign-in' ? userId : null
   const profile = useLoad(workspaceUserId ?? '', () => workspaceUserId ? readProfile(workspaceUserId) : Promise.resolve(null))
-  const registering = form === 'register'
   const requestingReset = form === 'forgot-password'
   const resetting = form === 'reset-password'
   const hasRecoverySession = recoveryUserId !== null && recoveryUserId === userId
@@ -207,16 +200,8 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
     if (auth.status !== 'ready' || busy || (resetting && !hasRecoverySession)) return
     const values = new FormData(event.currentTarget)
     const credentials = { email: String(values.get('email') ?? '').trim(), password: String(values.get('password') ?? '') }
-    const displayName = String(values.get('display-name') ?? '').trim()
-    const requestedGroup = groups.find(({ id }) => id === values.get('requested-group'))
 
-    if (registering) {
-      if (!displayName || !requestedGroup) {
-        setError('Enter your name and choose a choir group.')
-        return
-      }
-    }
-    if ((registering || resetting) && credentials.password !== values.get('confirm-password')) {
+    if (resetting && credentials.password !== values.get('confirm-password')) {
       setError('The passwords must match.')
       return
     }
@@ -243,19 +228,6 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
           setError(passwordResetErrors.get(result.error.code ?? '') ?? 'Could not update your password. Try again or request a new link.')
         } else {
           switchForm('sign-in', 'Your password was updated.')
-        }
-      } else if (registering && requestedGroup) {
-        const result = await auth.db.auth.signUp({
-          ...credentials,
-          options: {
-            emailRedirectTo: redirectTo,
-            data: { display_name: displayName, requested_group: requestedGroup.id },
-          },
-        })
-        if (result.error) {
-          setError(registrationErrors.get(result.error.code ?? '') ?? 'Could not create your account. Check the form and try again.')
-        } else {
-          switchForm('sign-in', result.data.session ? '' : 'Check your inbox for a confirmation link. Once your email is confirmed, sign in below.')
         }
       } else {
         const result = await auth.db.auth.signInWithPassword(credentials)
@@ -312,26 +284,16 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
               <Button onClick={() => switchForm('forgot-password')}>Request a new link</Button>
             </> : <>
               <form key={form} className="login-form" onSubmit={submitAuth} aria-busy={busy}>
-                {registering && <>
-                  <p>A Canta admin assigns choir group access after registration.</p>
-                  <label>Full name<input name="display-name" autoComplete="name" maxLength={100} required disabled={busy} /></label>
-                  <label>Choir group<select name="requested-group" defaultValue="" required disabled={busy}>
-                    <option value="" disabled>Choose your choir group</option>
-                    {groups.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                  </select></label>
-                </>}
                 {!resetting && <label>Email<input type="email" name="email" autoComplete="username" required disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
                 {resetting && email && <p>{email}</p>}
-                {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" autoComplete={registering || resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
-                {(registering || resetting) && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" required disabled={busy} /></label>}
+                {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
+                {resetting && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" required disabled={busy} /></label>}
                 <Button type="submit" disabled={busy}>{busy ? labels.pending : labels.submit}</Button>
               </form>
               <div className="auth-switch">
-                {form === 'sign-in' ? <>
-                  <span>New to Canta?</span>
-                  <Button type="button" variant="link" disabled={busy} onClick={() => switchForm('register')}>Register</Button>
+                {form === 'sign-in' ?
                   <Button type="button" variant="link" disabled={busy} onClick={() => switchForm('forgot-password')}>Forgot password?</Button>
-                </> : <Button type="button" variant="link" disabled={busy} onClick={() => resetting ? void signOut() : switchForm('sign-in')}>{resetting ? 'Cancel and sign out' : 'Back to sign in'}</Button>}
+                  : <Button type="button" variant="link" disabled={busy} onClick={() => resetting ? void signOut() : switchForm('sign-in')}>{resetting ? 'Cancel and sign out' : 'Back to sign in'}</Button>}
               </div>
             </>}
           {error && <p className="form-error" role="alert">{error}</p>}

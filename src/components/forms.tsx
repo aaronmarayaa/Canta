@@ -1,6 +1,7 @@
+import { useChoirDirectory } from '@/lib/choir-directory'
 import { useRef, useState, type FormEvent } from 'react'
 import { Upload } from 'lucide-react'
-import { audioKinds, defaultVoices, fileKinds, groups, isDocument, lyricsLimit, manilaDay, studySections, type DashboardPost, type FileKind, type GroupId, type PostKind, type PracticePhoto, type Profile, type Song, type StudyRepository, type StudySection } from '@/lib/study'
+import { audioKinds, defaultVoices, fileKinds, isDocument, lyricsLimit, manilaDay, studySections, type DashboardPost, type FileKind, type GroupId, type PostKind, type PracticePhoto, type Profile, type Song, type StudyRepository, type StudySection } from '@/lib/study'
 import { useLoad } from '@/lib/use-load'
 import { useSave } from '@/lib/use-save'
 import { FormActions, Modal } from './workspace'
@@ -184,6 +185,7 @@ export function ArchivePostsDialog({ title, description, action, onArchive, onCl
 }
 
 export function PracticeForm({ repository, profile, onClose, onSaved }: FormProps & { profile: Profile }) {
+  const { groups } = useChoirDirectory()
   const [id] = useState(() => crypto.randomUUID())
   const [songs, setSongs] = useState<Song[]>([])
   const [photo, setPhoto] = useState<PracticePhoto>()

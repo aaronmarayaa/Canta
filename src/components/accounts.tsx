@@ -2,32 +2,42 @@ import { useState, type FormEvent } from 'react'
 import { Archive, ArchiveRestore, EllipsisVertical, KeyRound, Plus, Search, SquarePen } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { getSupabaseClient } from '@/lib/supabase'
-import { groupName, groups, pageOf, type GroupId, type Profile } from '@/lib/study'
+import { groupName, pageOf, type AccessLevel, type ChoirDirectory, type GroupId } from '@/lib/study'
+import { useChoirDirectory } from '@/lib/choir-directory'
 import { infinitePageSize, useDebounced, useInfiniteLoad } from '@/lib/use-load'
 import { useSave } from '@/lib/use-save'
 import { EmptyState, FormActions, InfiniteFooter, Modal } from './workspace'
 import { Button } from './ui/button'
 
 type Account = {
-  id: string; email: string; display_name: string; role: Profile['role'] | null
+  id: string; email: string; display_name: string; role: string | null
   group_id: GroupId | null; is_admin: boolean; status: 'active' | 'archived' | 'pending'
 }
 type Dialog = { action: 'create' } | { action: 'edit' | 'password' | 'archive' | 'restore'; account: Account }
 const titles = { create: 'Add account', edit: 'Edit account', password: 'Change password', archive: 'Archive account', restore: 'Restore account' }
 const messages = { create: 'Account created.', edit: 'Account updated.', password: 'Password updated.', archive: 'Account archived.', restore: 'Account restored.' }
 
-export default function Accounts({ userId, onProfileChange }: { userId: string; onProfileChange?: () => void }) {
+type DirectoryKind = 'group' | 'role'
+
+export default function Accounts({ userId, onProfileChange, onDirectoryChange }: {
+  userId: string; onProfileChange?: () => void; onDirectoryChange: (directory: ChoirDirectory) => void
+}) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [revision, setRevision] = useState(0)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState('')
+  const [adding, setAdding] = useState<DirectoryKind | null>(null)
   const term = useDebounced(search.trim())
   const open = (next: Dialog) => { setNotice(''); setDialog(next) }
   return <section className="surface" aria-labelledby="accounts-title">
     <header className="surface-heading library-heading">
       <div className="library-title-row"><h1 id="accounts-title">Accounts</h1>
-        <Button size="icon" variant="outline" aria-label="Add account" title="Add account" onClick={() => open({ action: 'create' })}><Plus /></Button>
+        <div className="account-create">
+          <Button variant="outline" onClick={() => { setNotice(''); setAdding('group') }}>Add choir group</Button>
+          <Button variant="outline" onClick={() => { setNotice(''); setAdding('role') }}>Add role</Button>
+          <Button size="icon" variant="outline" aria-label="Add account" title="Add account" onClick={() => open({ action: 'create' })}><Plus /></Button>
+        </div>
       </div>
       <div className="account-filters">
         <label className="search-field"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search accounts by name or email" placeholder="Search name or email" value={search} maxLength={254} onChange={event => setSearch(event.target.value)} /></label>
@@ -38,6 +48,9 @@ export default function Accounts({ userId, onProfileChange }: { userId: string; 
       {notice && <p role="status">{notice}</p>}
     </header>
     <AccountList key={JSON.stringify([term, status, revision])} userId={userId} search={term} status={status} open={open} />
+    {adding && <DirectoryDialog kind={adding} onClose={() => setAdding(null)} onSaved={(directory, name) => {
+      onDirectoryChange(directory); setAdding(null); setNotice(`${name} added.`)
+    }} />}
     {dialog && <AccountDialog dialog={dialog} onClose={() => setDialog(null)} onSaved={() => {
       setNotice(messages[dialog.action]); setDialog(null); setRevision(value => value + 1)
       if (dialog.action === 'edit' && dialog.account.id === userId) onProfileChange?.()
@@ -46,6 +59,7 @@ export default function Accounts({ userId, onProfileChange }: { userId: string; 
 }
 
 function AccountList({ userId, search, status, open }: { userId: string; search: string; status: string; open: (dialog: Dialog) => void }) {
+  const { roles, groups } = useChoirDirectory()
   const page = useInfiniteLoad<Account>(async (offset, signal) => {
     const db = await getSupabaseClient()
     const result = await db.rpc('canta_admin_accounts', { p_search: search, p_status: status, p_offset: offset }).abortSignal(signal)
@@ -57,7 +71,7 @@ function AccountList({ userId, search, status, open }: { userId: string; search:
       <div className="account-identity">
         <strong>{account.display_name}{account.id === userId && <small> (you)</small>}</strong>
         <span>{account.email}</span>
-        <small>{account.is_admin ? 'Admin' : account.role === 'organizer' ? 'Organizer' : account.role ? groupName(account.group_id) : 'Awaiting assignment'} · {account.status}</small>
+        <small>{account.is_admin ? 'Admin' : roles.find(role => role.id === account.role)?.name ?? 'Awaiting assignment'}{account.role && account.group_id && ` · ${groupName(account.group_id, groups)}`} · {account.status}</small>
       </div>
       {(!account.is_admin || account.id === userId) && <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild><Button size="icon" variant="ghost" aria-label={`Actions for ${account.email}`} title="Account actions"><EllipsisVertical /></Button></DropdownMenu.Trigger>
@@ -79,6 +93,8 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
   const { action } = dialog
   const account = 'account' in dialog ? dialog.account : null
   const [role, setRole] = useState(account?.role ?? 'member')
+  const { roles, groups } = useChoirDirectory()
+  const requiresGroup = roles.find(choice => choice.id === role)?.access_level === 'member'
   const save = useSave(onSaved)
   const showProfile = action === 'create' || action === 'edit'
   const showPassword = action === 'password' || action === 'create'
@@ -88,7 +104,7 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
     const fields = new FormData(event.currentTarget)
     void save.run(async () => {
       const body: Record<string, unknown> = { action, id: account?.id }
-      if (showProfile) Object.assign(body, { name: fields.get('name'), email: fields.get('email'), role, group: role === 'member' ? fields.get('group') : null })
+      if (showProfile) Object.assign(body, { name: fields.get('name'), email: fields.get('email'), role, group: requiresGroup ? fields.get('group') : null })
       if (showPassword) {
         if (fields.get('password') !== fields.get('confirm')) throw new Error('The passwords must match.')
         body.password = fields.get('password')
@@ -107,8 +123,8 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
         {showProfile && <>
           <label>Full name<input name="name" autoComplete="off" defaultValue={account?.display_name} maxLength={100} required /></label>
           <label>Sign-in email<input name="email" type="email" autoComplete="off" defaultValue={account?.email} maxLength={254} required /></label>
-          {account?.is_admin ? <p>Role · Admin</p> : <label>Role<select value={role} onChange={event => setRole(event.target.value as Profile['role'])}><option value="member">Member</option><option value="organizer">Organizer</option></select></label>}
-          {role === 'member' && <label>Choir group<select name="group" defaultValue={account?.group_id ?? ''} required>
+          {account?.is_admin ? <p>Role · Admin</p> : <label>Role<select value={role} onChange={event => setRole(event.target.value)}>{roles.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label>}
+          {requiresGroup && <label>Choir group<select name="group" defaultValue={account?.group_id ?? ''} required>
             <option value="" disabled>Choose a group</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
           </select></label>}
         </>}
@@ -120,6 +136,50 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
         {action === 'restore' && <p>This person will be able to sign in again with their existing account.</p>}
       </fieldset>
       <FormActions {...save} action={action === 'edit' ? 'Save changes' : titles[action]} pending="Saving…" onClose={onClose} destructive={action === 'archive'} />
+    </form>
+  </Modal>
+}
+
+function DirectoryDialog({ kind, onClose, onSaved }: {
+  kind: DirectoryKind; onClose: () => void; onSaved: (directory: ChoirDirectory, name: string) => void
+}) {
+  const directory = useChoirDirectory()
+  const [access, setAccess] = useState<AccessLevel>('member')
+  const save = useSave()
+  const label = kind === 'role' ? 'role' : 'choir group'
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+    void save.run(async () => {
+      if (!name) throw new Error(`Enter a ${label} name.`)
+      if (kind === 'role' && name.toLowerCase() === 'admin') throw new Error('Admin is reserved for account administrators.')
+      const db = await getSupabaseClient()
+      const result = kind === 'role'
+        ? await db.from('canta_roles').insert({ name, access_level: access }).select('id,name,access_level').single()
+        : await db.from('canta_groups').insert({ name }).select('id,name').single()
+      if (result.error?.code === '23505') throw new Error(`A ${label} with this name already exists.`)
+      if (result.error || !result.data) throw new Error(`Could not add the ${label}. Try again.`)
+      const { id, name: savedName } = result.data
+      const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+      const updated = kind === 'group'
+        ? { ...directory, groups: [...directory.groups, { id, name: savedName }].sort(byName) }
+        : { ...directory, roles: [...directory.roles, { id, name: savedName, access_level: access }].sort(byName) }
+      onSaved(updated, savedName)
+    })
+  }
+  return <Modal title={`Add ${label}`} busy={save.busy} onClose={onClose}>
+    <form className="dialog-form" onSubmit={submit}>
+      <fieldset className="form-fieldset" disabled={save.busy}>
+        <label>{kind === 'role' ? 'Role name' : 'Choir group name'}<input name="name" required maxLength={100} autoComplete="off" /></label>
+        {kind === 'role' && <>
+          <label>Access level<select value={access} onChange={event => setAccess(event.target.value as AccessLevel)}>
+            <option value="member">Member</option><option value="organizer">Organizer</option>
+          </select></label>
+          <p className="muted">{access === 'member' ? 'Can study shared songs and log practice for their assigned choir group.' : 'Can manage posts and study files, and view or log practice for every choir group.'}</p>
+        </>}
+      </fieldset>
+      <FormActions {...save} action={`Add ${label}`} pending="Saving…" onClose={onClose} />
     </form>
   </Modal>
 }

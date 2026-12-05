@@ -1,7 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2'
 
 const maxBytes = 5 * 1024 * 1024
-const groups = new Set(['central-east', 'north-west', 'south'])
 const uuidPart = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 const uuid = new RegExp(`^${uuidPart}$`)
 const photoPath = new RegExp(`^(canta/practice/${uuidPart}/${uuidPart}/${uuidPart})\\.(jpg|png|webp)$`)
@@ -63,14 +62,14 @@ Deno.serve(async (request) => {
 
     const { action, id, group, photoId, extension, size } = body
     const format = extension === 'jpeg' ? 'jpg' : extension
-    if ((action !== 'begin' && action !== 'finish') || !groups.has(group) || typeof photoId !== 'string' || !uuid.test(photoId)
+    if ((action !== 'begin' && action !== 'finish') || typeof group !== 'string' || !group || group.length > 100 || typeof photoId !== 'string' || !uuid.test(photoId)
       || !['jpg', 'png', 'webp'].includes(format) || !Number.isSafeInteger(size) || size <= 0 || size > maxBytes) {
       return reply({ error: 'Choose a choir group and a JPEG, PNG, or WebP photo up to 5 MB.' }, 400)
     }
 
-    const { data: profile, error: profileError } = await db.from('canta_profiles').select('role,group_id').eq('id', user.id).maybeSingle()
-    if (profileError) return reply({ error: 'Could not check your choir group. Try again.' }, 502)
-    if (profile?.role !== 'organizer' && !(profile?.role === 'member' && profile.group_id === group)) {
+    const { data: visibleGroup, error: groupError } = await db.from('canta_groups').select('id').eq('id', group).maybeSingle()
+    if (groupError) return reply({ error: 'Could not check your choir group. Try again.' }, 502)
+    if (!visibleGroup) {
       return reply({ error: 'You can add practice photos for your own group.' }, 403)
     }
     const publicId = `canta/practice/${user.id}/${id}/${photoId}`

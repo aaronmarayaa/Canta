@@ -4,8 +4,12 @@ export const groups = [
   { id: 'south', name: 'South' },
 ] as const
 
-export type GroupId = (typeof groups)[number]['id']
-export type Profile = { name: string; role: 'organizer' | 'member'; groupId: GroupId | null; isAdmin?: boolean }
+export type GroupId = string
+export type AccessLevel = 'organizer' | 'member'
+export type ChoirGroup = { id: GroupId; name: string }
+export type ChoirRole = { id: string; name: string; access_level: AccessLevel }
+export type ChoirDirectory = { groups: ChoirGroup[]; roles: ChoirRole[] }
+export type Profile = { name: string; role: AccessLevel; groupId: GroupId | null; isAdmin?: boolean; roleId?: string; directory?: ChoirDirectory }
 export type Song = { id: string; title: string; composer: string | null }
 export type LibrarySong = Song & { folderId: string | null }
 export type StudyFolder = { id: string; title: string; parentId: string | null }
@@ -133,8 +137,8 @@ export function validatePracticePhoto(file: File) {
   return { extension, contentType }
 }
 
-export function groupName(groupId: GroupId | null) {
-  return groups.find((group) => group.id === groupId)?.name ?? 'All groups'
+export function groupName(groupId: GroupId | null, choices: readonly ChoirGroup[] = groups) {
+  return groupId === null ? 'All groups' : choices.find(group => group.id === groupId)?.name ?? 'Unknown group'
 }
 
 export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOptions) {

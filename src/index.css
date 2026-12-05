@@ -87,6 +87,8 @@
 .account-filters { display: flex; flex-wrap: wrap; gap: .65rem; }
 .account-filters .search-field { flex: 1 1 14rem; max-width: 26rem; }
 .account-filters select { width: auto; }
+.account-create { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.library-title-row:has(.account-create) { flex-wrap: wrap; }
 .accounts-list { padding-inline: clamp(.9rem, 3vw, 1.25rem); }
 .accounts-list li { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding-block: .75rem; border-top: 1px solid var(--border); }
 .account-identity { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }

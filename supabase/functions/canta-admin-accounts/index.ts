@@ -6,7 +6,6 @@ const headers = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store',
 }
-const groups = new Set(['central-east', 'north-west', 'south'])
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const reply = (data: object, status = 200) => Response.json(data, { headers, status })
 
@@ -50,11 +49,20 @@ Deno.serve(async (request) => {
       if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return reply({ error: 'Enter a name and a valid email address.' }, 400)
       }
-      if (!(body.role === 'member' && groups.has(body.group)) && !(body.role === 'organizer' && body.group === null)) {
-        return reply({ error: 'Choose a role and a choir group for members.' }, 400)
+      if (typeof body.role !== 'string' || !body.role || body.role.length > 100) return reply({ error: 'Choose a role.' }, 400)
+      const role = await caller.from('canta_roles').select('id,access_level').eq('id', body.role).maybeSingle()
+      if (role.error) return reply({ error: 'Could not check the selected role.' }, 503)
+      if (!role.data) return reply({ error: 'The selected role no longer exists.' }, 400)
+      if (role.data.access_level === 'member') {
+        if (typeof body.group !== 'string' || !body.group || body.group.length > 100) return reply({ error: 'Choose a choir group.' }, 400)
+        const group = await caller.from('canta_groups').select('id').eq('id', body.group).maybeSingle()
+        if (group.error) return reply({ error: 'Could not check the selected choir group.' }, 503)
+        if (!group.data) return reply({ error: 'The selected choir group no longer exists.' }, 400)
+      } else if (body.group !== null) {
+        return reply({ error: 'Organizer roles cover all choir groups.' }, 400)
       }
       attributes.email = email
-      attributes.app_metadata = { canta_managed_profile: { name, role: body.role, group: body.group, revision: crypto.randomUUID() } }
+      attributes.app_metadata = { canta_managed_profile: { name, role: role.data.access_level, role_id: role.data.id, group: body.group, revision: crypto.randomUUID() } }
     }
     if (action === 'password' || action === 'create') {
       if (typeof body.password !== 'string' || body.password.length < 8 || new TextEncoder().encode(body.password).length > 72) {

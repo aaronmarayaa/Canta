@@ -1,6 +1,6 @@
 # Canta - Music Study App
 
-Canta gives choir groups a dashboard for priorities and announcements, song folders for study materials, and a practice log with attendance. The three groups are Central / East, North / West, and South. Members can view shared study materials and log practice for their own group. Organizers can publish posts, add song folders and materials, and view or log practice for any group.
+Canta gives choir groups a dashboard for priorities and announcements, song folders for study materials, and a practice log with attendance. Central / East, North / West, and South are the initial groups. Members can view shared study materials and log practice for their own group. Organizers can publish posts, add song folders and materials, and view or log practice for any group.
 
 ## Run locally
 
@@ -23,15 +23,15 @@ npm run build
 
 1. Copy `.env.example` to `.env.local` if it does not already exist. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the Project URL and `sb_publishable_` key from your project's **Connect** dialog. Restart Vite after changing these values. Keep elevated credentials out of frontend environment variables. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 2. Open the Canta project's **SQL Editor** as a project administrator. Apply pending migrations in `supabase/migrations` in filename order. On older projects, [dashboard_update.sql](supabase/dashboard_update.sql) bundles the priority form, dashboard actions, and per-feed archive migrations. Apply [the announcement actions and file names migration](supabase/migrations/20261127021719_canta_announcement_actions_and_file_names.sql) after those changes and the file actions migration. Enable the project's Data API if it was disabled. The migrations also work with a Supabase CLI project linked to Canta.
-3. Enable email sign-ups and email confirmation in Supabase Auth. In **Authentication → URL Configuration**, add the app URL to **Redirect URLs** so the confirmation link returns to Canta. Use the URL Vite prints during development and your deployed app URL for production. The default Supabase mailer sends to authorized project team addresses. Configure custom SMTP to send confirmation emails to other choir members. [Password-based Auth](https://supabase.com/docs/guides/auth/passwords) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+3. Enable email/password sign-in and turn off **Allow new users to sign up** in Supabase Auth. In **Authentication → URL Configuration**, set the production site URL and allow the development and production redirect URLs for password recovery. Configure SMTP for delivery to choir members. [Auth settings](https://supabase.com/docs/guides/auth/general-configuration) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 
-## Register and assign a choir group
+## Create accounts and choir groups
 
-Select **Register** on the Canta sign-in screen. Provide your name, requested choir group, email, and password. Confirm your email and sign in with your email and password. After a Canta profile is assigned, select **Check access** to open the workspace.
+In **Accounts**, an admin can use **Add choir group** or **Add role**. Each named role uses either member access within an assigned group or organizer access across groups. Use **+** to create an account or **Edit account** to assign an existing account a role and group.
 
 Use **Forgot password?** on the sign-in screen to request a reset link. Open the email link and enter the new password on the Canta page it opens. Password reset uses the same Supabase redirect URLs and email settings as registration. [Supabase password recovery](https://supabase.com/docs/guides/auth/passwords#resetting-a-password)
 
-A Canta admin can open **Accounts → Pending**, select **Edit account** beside a registration, choose a role and choir group, and save. A Supabase project administrator can also assign profiles in the SQL Editor. Replace the example names and emails with the confirmed users, and choose `central-east`, `north-west`, or `south` for the member's group. Use `null` for the organizer's group.
+A Canta admin can also use **Accounts → Pending** to assign accounts registered before public signup closed. For an initial manual setup in the SQL Editor, replace the example names and emails with the confirmed users and choose an existing choir group ID for each member.
 
 ```sql
 insert into public.canta_profiles (id, display_name, role, group_id)
@@ -50,6 +50,7 @@ Sign in as the organizer to add a song under **Study files** and upload a PDF or
 ## Enable admin accounts
 
 1. Run [the admin accounts migration](supabase/migrations/20261204000100_canta_admin_accounts.sql) in the Canta project's SQL Editor.
+   Then run [the choir directory migration](supabase/migrations/20261205000100_canta_choir_directory.sql) and deploy the current versions of both `canta-admin-accounts` and `canta-cloudinary-practice-photos`.
 2. For the first admin, grant an active, confirmed account `role = 'organizer'`, `group_id = null`, and `is_admin = true` in its Canta profile. The one-time SQL prepared for this installation is in `supabase/first-admin.local/assign.sql`. That local file is excluded from Git.
 3. Deploy [canta-admin-accounts](supabase/functions/canta-admin-accounts/index.ts) to the same project. From a signed-in Supabase CLI, run `supabase functions deploy canta-admin-accounts --project-ref eongchjyitocbdfyblxq --no-verify-jwt`. For a Dashboard deployment, use the same function name and turn off the legacy JWT check. The function verifies the signed-in user with Supabase Auth and checks their current admin permission before using the server-side Auth Admin API. Supabase supplies the server credentials.
 4. Deploy the updated frontend and sign in as the admin. **Accounts** lists active, pending and archived accounts. Use **+** to add a member or organizer with an initial password, or the account menu to edit a name, sign-in email, role or group, change a password, archive or restore access. Existing admin accounts are protected from reassignment and archiving through this page. Admins can change their own password.

@@ -1,6 +1,7 @@
+import { useChoirDirectory } from '@/lib/choir-directory'
 import { useRef, useState } from 'react'
 import { Clock3, MapPin, Plus, Search, Users } from 'lucide-react'
-import { formatDate, groupName, groups, manilaDay, manilaDayRange, practiceLength, practiceTime, type DateRange, type GroupId, type PracticeSummary, type StudyRepository } from '@/lib/study'
+import { formatDate, groupName, manilaDay, manilaDayRange, practiceLength, practiceTime, type DateRange, type GroupId, type PracticeSummary, type StudyRepository } from '@/lib/study'
 import { infinitePageSize, useDebounced, useInfiniteLoad, useLoad } from '@/lib/use-load'
 import { PracticeForm } from './forms'
 import { Button } from './ui/button'
@@ -10,6 +11,7 @@ type DateFilter = 'all' | 'today' | 'yesterday' | 'date'
 type PracticeSelection = { kind: 'details'; id: string } | { kind: 'attendance'; entry: PracticeSummary }
 
 export default function Practice({ repository, profile, revision, onChange, session }: WorkspaceProps & { session: string | null }) {
+  const { groups } = useChoirDirectory()
   const [adding, setAdding] = useState(false)
   const [selected, setSelected] = useState<PracticeSelection | null>(() => session ? { id: session, kind: 'details' } : null)
   const [organizerGroup, setOrganizerGroup] = useState<GroupId | null>(null)
@@ -30,7 +32,7 @@ export default function Practice({ repository, profile, revision, onChange, sess
       <section className="surface" aria-labelledby="practice-heading">
         <header className="surface-heading practice-heading">
           <div className="practice-heading-title">
-            <div><h1 id="practice-heading">Practice log</h1><p>{groupName(group)} · Philippine time</p></div>
+            <div><h1 id="practice-heading">Practice log</h1><p>{groupName(group, groups)} · Philippine time</p></div>
             <Button type="button" size="icon" className="min-w-11" aria-label="Log practice" title="Log practice" onClick={() => setAdding(true)}><Plus aria-hidden="true" /></Button>
           </div>
           <div className="practice-filters">
@@ -91,8 +93,9 @@ function PracticeList({ repository, group, range, onOpen }: {
 }
 
 function PracticeRows({ entries, onOpen }: { entries: PracticeSummary[]; onOpen: (selection: PracticeSelection) => void }) {
+  const { groups } = useChoirDirectory()
   return <ul>{entries.map((entry) => {
-    const group = groupName(entry.groupId)
+    const group = groupName(entry.groupId, groups)
     return <li className="practice-row" key={entry.id}>
       <button className="practice-summary" type="button" onClick={() => onOpen({ kind: 'details', id: entry.id })}>
         <span className="practice-title">
@@ -109,10 +112,11 @@ function PracticeRows({ entries, onOpen }: { entries: PracticeSummary[]; onOpen:
 function PracticeDetailsModal({ id, group, repository, onClose }: {
   id: string; group: GroupId | null; repository: StudyRepository; onClose: () => void
 }) {
+  const { groups } = useChoirDirectory()
   const details = useLoad(id, (signal) => repository.findPractice(id, group, signal))
   const entry = details.result.status === 'ready' ? details.result.data : null
 
-  return <Modal title="Practice details" description={entry ? `${groupName(entry.groupId)} · ${formatDate(entry.startsAt)}` : undefined} onClose={onClose}>
+  return <Modal title="Practice details" description={entry ? `${groupName(entry.groupId, groups)} · ${formatDate(entry.startsAt)}` : undefined} onClose={onClose}>
     {details.result.status !== 'ready' ? <LoadState failed={details.result.status === 'error'} retry={details.retry} /> :
       !entry ? <EmptyState title="This practice is unavailable." /> : (
         <div className="practice-modal-body">
@@ -154,10 +158,11 @@ function PracticePhoto({ id, path, repository }: { id: string; path: string; rep
 function AttendanceModal({ entry, repository, onClose }: {
   entry: PracticeSummary; repository: StudyRepository; onClose: () => void
 }) {
+  const { groups } = useChoirDirectory()
   const [search, setSearch] = useState('')
   const term = useDebounced(search.trim())
 
-  return <Modal title="Attendance" description={`${groupName(entry.groupId)} · ${formatDate(entry.startsAt)}`} onClose={onClose}>
+  return <Modal title="Attendance" description={`${groupName(entry.groupId, groups)} · ${formatDate(entry.startsAt)}`} onClose={onClose}>
     <div className="practice-modal-body attendance-body">
       <div className="search-field"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search attendees" placeholder="Search attendees" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       <AttendanceResults key={`${entry.id}:${term}`} entry={entry} repository={repository} search={term} />
