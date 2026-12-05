@@ -224,7 +224,7 @@ export function PracticeForm({ repository, profile, onClose, onSaved }: FormProp
             <label>Start time<input name="start" type="time" required /></label>
             <label>End time<input name="end" type="time" required /></label>
           </div>
-          <label>Practice place<input name="venue" required maxLength={160} placeholder="e.g. Choir room" /></label>
+          <label>Practice place<input name="venue" required maxLength={160} placeholder="e.g. Locale ng Gapan" /></label>
           <SongDirectoryPicker repository={repository} selected={songs} onChange={setSongs} />
           <label>Attendees<textarea name="attendees" required rows={3} maxLength={10_100} placeholder="Enter names separated by commas or new lines" /></label>
           <div className="grid gap-1">

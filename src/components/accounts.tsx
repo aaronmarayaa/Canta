@@ -123,7 +123,7 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
       <fieldset className="form-fieldset" disabled={save.busy}>
         {showProfile && <>
           <label>Full name<input name="name" autoComplete="off" defaultValue={account?.display_name} maxLength={100} required /></label>
-          <label>Username<input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
+          <label>Username<input name="username" placeholder="Enter a username" autoComplete="off" autoCapitalize="none" spellCheck={false}
             defaultValue={account?.username ?? ''} required={action === 'create' || Boolean(account?.username)}
             minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,31}"
             title="Use 3–32 letters, numbers, periods, underscores, or hyphens. Start with a letter or number." /></label>
@@ -134,8 +134,8 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
           </select></label>}
         </>}
         {showPassword && <>
-          <label>New password<input type="password" name="password" autoComplete="new-password" minLength={8} required /></label>
-          <label>Confirm password<input type="password" name="confirm" autoComplete="new-password" minLength={8} required /></label>
+          <label>New password<input type="password" name="password" placeholder="Enter a new password" autoComplete="new-password" minLength={8} required /></label>
+          <label>Confirm password<input type="password" name="confirm" placeholder="Confirm the new password" autoComplete="new-password" minLength={8} required /></label>
         </>}
         {action === 'archive' && <p>This person will lose access to Canta. Their posts and practice logs will stay available.</p>}
         {action === 'restore' && <p>This person will be able to sign in again with their existing account.</p>}

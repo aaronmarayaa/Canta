@@ -297,11 +297,12 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
             </> : <>
               <form key={form} className="login-form" onSubmit={submitAuth} aria-busy={busy}>
                 {!resetting && <label>{requestingReset ? 'Recovery email' : 'Username or email'}<input type={requestingReset ? 'email' : 'text'} name="identifier" autoComplete={requestingReset ? 'email' : 'username'}
+                  placeholder={requestingReset ? 'Enter your recovery email' : 'Enter your username or email'}
                   autoCapitalize="none" spellCheck={false} required disabled={busy} value={loginName} onChange={(event) => setLoginName(event.target.value)} /></label>}
                 {requestingReset && <p>For an account without a recovery email, ask your choir admin to reset your password.</p>}
                 {resetting && loginName && <p>{loginName}</p>}
-                {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
-                {resetting && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" required disabled={busy} /></label>}
+                {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" placeholder={resetting ? 'Enter a new password' : 'Enter your password'} autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
+                {resetting && <label>Confirm password<input type="password" name="confirm-password" placeholder="Confirm the new password" autoComplete="new-password" required disabled={busy} /></label>}
                 <Button type="submit" disabled={busy}>{busy ? labels.pending : labels.submit}</Button>
               </form>
               <div className="auth-switch">
