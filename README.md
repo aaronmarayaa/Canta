@@ -31,7 +31,7 @@ Select **Register** on the Canta sign-in screen. Provide your name, requested ch
 
 Use **Forgot password?** on the sign-in screen to request a reset link. Open the email link and enter the new password on the Canta page it opens. Password reset uses the same Supabase redirect URLs and email settings as registration. [Supabase password recovery](https://supabase.com/docs/guides/auth/passwords#resetting-a-password)
 
-A Supabase project administrator can review each registration's name and requested group in the Auth user's metadata. Once the email is confirmed, assign a Canta profile using the SQL Editor. Replace the example names and emails with the confirmed users, and choose `central-east`, `north-west`, or `south` for the member's group. Use `null` for the organizer's group.
+A Canta admin can open **Accounts → Pending**, select **Edit account** beside a registration, choose a role and choir group, and save. A Supabase project administrator can also assign profiles in the SQL Editor. Replace the example names and emails with the confirmed users, and choose `central-east`, `north-west`, or `south` for the member's group. Use `null` for the organizer's group.
 
 ```sql
 insert into public.canta_profiles (id, display_name, role, group_id)
@@ -46,6 +46,13 @@ where email = 'organizer@example.com' and email_confirmed_at is not null;
 ```
 
 Sign in as the organizer to add a song under **Study files** and upload a PDF or rehearsal track. Sign in as a member to verify that the library is shared and that the practice log shows the member's group.
+
+## Enable admin accounts
+
+1. Run [the admin accounts migration](supabase/migrations/20261204000100_canta_admin_accounts.sql) in the Canta project's SQL Editor.
+2. For the first admin, grant an active, confirmed account `role = 'organizer'`, `group_id = null`, and `is_admin = true` in its Canta profile. The one-time SQL prepared for this installation is in `supabase/first-admin.local/assign.sql`. That local file is excluded from Git.
+3. Deploy [canta-admin-accounts](supabase/functions/canta-admin-accounts/index.ts) to the same project. From a signed-in Supabase CLI, run `supabase functions deploy canta-admin-accounts --project-ref eongchjyitocbdfyblxq --no-verify-jwt`. For a Dashboard deployment, use the same function name and turn off the legacy JWT check. The function verifies the signed-in user with Supabase Auth and checks their current admin permission before using the server-side Auth Admin API. Supabase supplies the server credentials.
+4. Deploy the updated frontend and sign in as the admin. **Accounts** lists active, pending and archived accounts. Use **+** to add a member or organizer with an initial password, or the account menu to edit a name, sign-in email, role or group, change a password, archive or restore access. Existing admin accounts are protected from reassignment and archiving through this page. Admins can change their own password.
 
 ## Study files and practice
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { BookOpen, CalendarDays, ChevronDown, LayoutDashboard, LogOut, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, LayoutDashboard, LogOut, Users, UsersRound } from 'lucide-react'
 import clef from '@/assets/treble-clef.png'
 import { AudioPlayerDock } from '@/components/audio-player'
 import { Button } from '@/components/ui/button'
@@ -13,18 +13,20 @@ import Dashboard from '@/components/dashboard'
 
 const Library = lazy(() => import('@/components/library'))
 const Practice = lazy(() => import('@/components/practice'))
+const Accounts = lazy(() => import('@/components/accounts'))
 const Demo = import.meta.env.DEV ? lazy(() => import('@/components/demo-workspace')) : null
 
 const navigation = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'study-files', label: 'Study files', icon: BookOpen },
   { id: 'practice', label: 'Practice', icon: CalendarDays },
+  { id: 'accounts', label: 'Accounts', icon: UsersRound },
 ] as const
 
-function getRoute() {
+function getRoute(isAdmin = false) {
   const hash = window.location.hash
   const [route, parameters] = hash.slice(1).split('?')
-  const section = navigation.find(({ id }) => id === route) ?? navigation[0]
+  const section = navigation.find(({ id }) => id === route && (id !== 'accounts' || isAdmin)) ?? navigation[0]
   const query = new URLSearchParams(parameters)
   return { hash, section, piece: query.get('piece'), folder: query.get('folder'), file: query.get('file'), session: query.get('session') }
 }
@@ -52,12 +54,12 @@ function PianoKeyboard() {
   </div>
 }
 
-export function Workspace({ profile, repository, userId, demo, onRole, onExit }: {
-  profile: Profile; repository: StudyRepository; userId?: string; demo?: boolean; onRole?: (group: GroupId | null) => void; onExit: () => void
+export function Workspace({ profile, repository, userId, demo, onRole, onProfileChange, onExit }: {
+  profile: Profile; repository: StudyRepository; userId?: string; demo?: boolean; onRole?: (group: GroupId | null) => void; onProfileChange?: () => void; onExit: () => void
 }) {
   const studyLocationKey = `canta-study-location:${userId ?? 'demo'}`
   const [{ route, studyLocation }, setNavigation] = useState(() => {
-    const route = getRoute()
+    const route = getRoute(profile.isAdmin)
     return { route, studyLocation: route.section.id === 'study-files' ? route.hash : readStudyLocation(studyLocationKey) }
   })
   const [revision, setRevision] = useState(0)
@@ -65,14 +67,14 @@ export function Workspace({ profile, repository, userId, demo, onRole, onExit }:
 
   useEffect(() => {
     const update = () => {
-      const route = getRoute()
+      const route = getRoute(profile.isAdmin)
       setNavigation((previous) => ({ route, studyLocation: route.section.id === 'study-files' ? route.hash : previous.studyLocation }))
       document.getElementById('main-content')?.focus({ preventScroll: true })
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
-  }, [])
+  }, [profile.isAdmin])
 
   useEffect(() => {
     try {
@@ -93,13 +95,13 @@ export function Workspace({ profile, repository, userId, demo, onRole, onExit }:
             {demo ? <label className="role-select"><Users size={16} /><select aria-label="Demo role" value={profile.groupId ?? 'organizer'} onChange={(event) => onRole?.(event.target.value === 'organizer' ? null : event.target.value as GroupId)}>
               <option value="organizer">Demo organizer</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name} demo</option>)}
             </select><ChevronDown size={14} /></label> : <div className="workspace-identity">
-              <strong>{profile.name}</strong><small>{profile.role === 'organizer' ? 'Organizer' : groupName(profile.groupId)}</small>
+              <strong>{profile.name}</strong><small>{profile.isAdmin ? 'Admin' : profile.role === 'organizer' ? 'Organizer' : groupName(profile.groupId)}</small>
             </div>}
             <Button variant="ghost" size="icon" className="exit-button" onClick={onExit} aria-label={demo ? 'Exit demo' : 'Sign out'} title={demo ? 'Exit demo' : 'Sign out'}><LogOut /></Button>
           </div>
         </div>
-        <nav className="navigation" aria-label="Main navigation">
-          {navigation.map(({ id, label, icon: Icon }) => {
+        <nav className="navigation" data-admin={profile.isAdmin || undefined} aria-label="Main navigation">
+          {navigation.filter(({ id }) => id !== 'accounts' || profile.isAdmin).map(({ id, label, icon: Icon }) => {
             const current = route.section.id === id
             const href = id === 'study-files' && !current ? studyLocation : `#${id}`
             return <a href={href} key={id} aria-current={current ? 'page' : undefined}><Icon size={19} /><span>{label}</span></a>
@@ -108,7 +110,8 @@ export function Workspace({ profile, repository, userId, demo, onRole, onExit }:
       </header>
       <main className="workspace-main" id="main-content" tabIndex={-1}>
         <Suspense fallback={<p className="route-loading" role="status">Loading {route.section.label.toLowerCase()}…</p>}>
-          {route.section.id === 'study-files' ? <Library {...shared} piece={route.piece} folderId={route.folder} fileId={route.file} /> : route.section.id === 'practice' ? <Practice key={`${profile.groupId ?? 'organizer'}:${route.session ?? ''}`} {...shared} session={route.session} /> : <Dashboard key={profile.groupId ?? 'organizer'} {...shared} />}
+          {route.section.id === 'accounts' && profile.isAdmin && userId ? <Accounts userId={userId} onProfileChange={onProfileChange} /> :
+            route.section.id === 'study-files' ? <Library {...shared} piece={route.piece} folderId={route.folder} fileId={route.file} /> : route.section.id === 'practice' ? <Practice key={`${profile.groupId ?? 'organizer'}:${route.session ?? ''}`} {...shared} session={route.session} /> : <Dashboard key={profile.groupId ?? 'organizer'} {...shared} />}
         </Suspense>
       </main>
       <AudioPlayerDock />
@@ -257,7 +260,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
       } else {
         const result = await auth.db.auth.signInWithPassword(credentials)
         if (result.error) {
-          setError(result.error.code === 'email_not_confirmed'
+          setError(result.error.code === 'user_banned' ? 'Your account is archived. Contact a Canta admin to restore access.' : result.error.code === 'email_not_confirmed'
             ? 'Confirm your email before signing in. Check your inbox for the confirmation link.'
             : 'Could not sign in. Check your email and password and try again.')
         }
@@ -282,7 +285,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
 
   if (auth.status === 'ready' && workspaceUserId && profile.result.status === 'ready' && profile.result.data) {
     return <>{error && <p className="app-notice" role="alert">{error}</p>}{notice && <p className="auth-confirmation" role="status">{notice}</p>}
-      <Workspace key={workspaceUserId} userId={workspaceUserId} profile={profile.result.data} repository={createStudyApi(auth.db)} onExit={() => void signOut()} /></>
+      <Workspace key={workspaceUserId} userId={workspaceUserId} profile={profile.result.data} repository={createStudyApi(auth.db)} onProfileChange={profile.retry} onExit={() => void signOut()} /></>
   }
 
   return (
@@ -299,7 +302,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
             auth.status === 'error' ? <><p>Could not start sign-in.</p><Button variant="outline" onClick={() => { setAuth({ status: 'loading' }); setAttempt((value) => value + 1) }}>Try again</Button></> :
             auth.status === 'loading' || (workspaceUserId && profile.result.status === 'loading') ? <p role="status">{resetting ? 'Checking your reset link…' : 'Getting your workspace ready…'}</p> :
             workspaceUserId ? <>
-              <p>{profile.result.status === 'error' ? 'Your Canta profile could not load.' : 'You’re signed in. Ask the organizer to assign your choir group, then check access again.'}</p>
+              <p>{profile.result.status === 'error' ? 'Your Canta profile could not load.' : 'Ask a Canta admin to check your account access, then try again.'}</p>
               <div className="login-actions">
                 <Button disabled={busy} onClick={profile.retry}>{profile.result.status === 'error' ? 'Retry profile' : 'Check access'}</Button>
                 <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
@@ -310,7 +313,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
             </> : <>
               <form key={form} className="login-form" onSubmit={submitAuth} aria-busy={busy}>
                 {registering && <>
-                  <p>The organizer assigns choir group access after registration.</p>
+                  <p>A Canta admin assigns choir group access after registration.</p>
                   <label>Full name<input name="display-name" autoComplete="name" maxLength={100} required disabled={busy} /></label>
                   <label>Choir group<select name="requested-group" defaultValue="" required disabled={busy}>
                     <option value="" disabled>Choose your choir group</option>

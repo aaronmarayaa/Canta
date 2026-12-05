@@ -83,6 +83,14 @@
 .navigation a:hover { background: #ededed; }
 .navigation a[aria-current='page'] { min-height: 3.3rem; background: #fff; box-shadow: inset 0 -3px #e1e1e1; color: #121212; }
 .navigation a svg { flex: none; }
+.navigation[data-admin] { grid-template-columns: repeat(4, minmax(0, 9.2rem)); }
+.account-filters { display: flex; flex-wrap: wrap; gap: .65rem; }
+.account-filters .search-field { flex: 1 1 14rem; max-width: 26rem; }
+.account-filters select { width: auto; }
+.accounts-list { padding-inline: clamp(.9rem, 3vw, 1.25rem); }
+.accounts-list li { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding-block: .75rem; border-top: 1px solid var(--border); }
+.account-identity { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.account-identity span, .account-identity small { color: var(--muted-foreground); font-size: .8rem; }
 .workspace-account, .role-select { display: flex; align-items: center; gap: .55rem; min-width: 0; }
 .workspace-identity { min-width: 0; text-align: right; }
 .workspace-identity strong, .workspace-identity small { display: block; overflow-wrap: anywhere; }
@@ -377,6 +385,7 @@ p.auth-confirmation { border-radius: .5rem; padding: .65rem .8rem; background: v
 }
 
 @media (max-width: 45rem) {
+  .navigation[data-admin] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .workspace-bar { min-height: 4.25rem; }
   .navigation { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .navigation a { gap: .35rem; padding-inline: .25rem; font-size: .8rem; }
@@ -392,6 +401,7 @@ p.auth-confirmation { border-radius: .5rem; padding: .65rem .8rem; background: v
 }
 
 @media (max-width: 27rem) {
+  .navigation[data-admin] a { flex-direction: column; gap: .12rem; }
   .workspace-bar .brand small { display: none; }
   .workspace-account { gap: .35rem; }
   .role-select > svg:first-child { display: none; }

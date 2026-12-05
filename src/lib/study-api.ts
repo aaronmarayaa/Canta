@@ -70,9 +70,9 @@ async function uploadToCloudinary(upload: SignedUpload, file: File) {
 
 export async function readProfile(id: string): Promise<Profile | null> {
   const db = await getSupabaseClient()
-  const { data, error } = await db.from('canta_profiles').select('display_name,role,group_id').eq('id', id).maybeSingle()
+  const { data, error } = await db.from('canta_profiles').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error('Could not load your Canta profile. Check that the database migration has been applied.')
-  return data ? { name: data.display_name, role: data.role, groupId: data.group_id } : null
+  return data ? { name: data.display_name, role: data.role, groupId: data.group_id, isAdmin: data.is_admin === true } : null
 }
 
 export function createStudyApi(db: SupabaseClient): StudyRepository {

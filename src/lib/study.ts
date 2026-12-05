@@ -5,7 +5,7 @@ export const groups = [
 ] as const
 
 export type GroupId = (typeof groups)[number]['id']
-export type Profile = { name: string; role: 'organizer' | 'member'; groupId: GroupId | null }
+export type Profile = { name: string; role: 'organizer' | 'member'; groupId: GroupId | null; isAdmin?: boolean }
 export type Song = { id: string; title: string; composer: string | null }
 export type LibrarySong = Song & { folderId: string | null }
 export type StudyFolder = { id: string; title: string; parentId: string | null }

@@ -1,0 +1,80 @@
+import { createClient, type AdminUserAttributes } from 'npm:@supabase/supabase-js@2.119.2'
+
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store',
+}
+const groups = new Set(['central-east', 'north-west', 'south'])
+const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const reply = (data: object, status = 200) => Response.json(data, { headers, status })
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { headers, status: 204 })
+  if (request.method !== 'POST') return reply({ error: 'Use POST.' }, 405)
+  try {
+    const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
+    if (!token) return reply({ error: 'Sign in to manage accounts.' }, 401)
+    const url = Deno.env.get('SUPABASE_URL')!
+    const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      auth, global: { headers: { Authorization: `Bearer ${token}` } },
+    })
+    const { data: { user }, error: authError } = await caller.auth.getUser(token)
+    if (authError || !user) return reply({ error: 'Sign in again to manage accounts.' }, 401)
+    const permission = await caller.from('canta_profiles').select('is_admin').eq('id', user.id).maybeSingle()
+    if (permission.error) return reply({ error: 'Could not check admin access.' }, 503)
+    if (permission.data?.is_admin !== true) return reply({ error: 'Admin access required.' }, 403)
+
+    const body = await request.json().catch(() => null)
+    if (!body || !['create', 'edit', 'password', 'archive', 'restore'].includes(body.action)) {
+      return reply({ error: 'Choose an account action.' }, 400)
+    }
+    const { action, id } = body
+    const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth })
+    if (action !== 'create') {
+      if (typeof id !== 'string' || !idPattern.test(id)) return reply({ error: 'Choose a valid account.' }, 400)
+      const target = await service.from('canta_profiles').select('is_admin').eq('id', id).maybeSingle()
+      if (target.error) return reply({ error: 'Could not check this account.' }, 503)
+      if (id === user.id || target.data?.is_admin) {
+        const editingSelf = id === user.id && (action === 'password' || (action === 'edit' && body.role === 'organizer' && body.group === null))
+        if (!editingSelf) return reply({ error: 'Admin accounts are protected. You can edit your own details and password.' }, 403)
+      }
+    }
+
+    const attributes: AdminUserAttributes = {}
+    if (action === 'create' || action === 'edit') {
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      const email = typeof body.email === 'string' ? body.email.trim() : ''
+      if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return reply({ error: 'Enter a name and a valid email address.' }, 400)
+      }
+      if (!(body.role === 'member' && groups.has(body.group)) && !(body.role === 'organizer' && body.group === null)) {
+        return reply({ error: 'Choose a role and a choir group for members.' }, 400)
+      }
+      attributes.email = email
+      attributes.app_metadata = { canta_managed_profile: { name, role: body.role, group: body.group, revision: crypto.randomUUID() } }
+    }
+    if (action === 'password' || action === 'create') {
+      if (typeof body.password !== 'string' || body.password.length < 8 || new TextEncoder().encode(body.password).length > 72) {
+        return reply({ error: 'Use at least 8 characters and at most 72 bytes for the password.' }, 400)
+      }
+      attributes.password = body.password
+    }
+    if (action === 'archive') attributes.ban_duration = '876000h'
+    if (action === 'restore') attributes.ban_duration = 'none'
+    const { error } = action === 'create'
+      ? await service.auth.admin.createUser({ ...attributes, email_confirm: true })
+      : await service.auth.admin.updateUserById(id, attributes)
+    if (error) {
+      if (['email_exists', 'user_already_exists'].includes(error.code ?? '')) return reply({ error: 'An account already uses this email.' }, 409)
+      if (error.code === 'user_not_found') return reply({ error: 'This account no longer exists.' }, 404)
+      if (error.code === 'weak_password') return reply({ error: 'Choose a stronger password.' }, 422)
+      return reply({ error: 'Supabase could not save the account change. Refresh the list and try again.' }, 422)
+    }
+    return reply({ saved: true })
+  } catch {
+    return reply({ error: 'The account service is unavailable. Try again.' }, 503)
+  }
+})
