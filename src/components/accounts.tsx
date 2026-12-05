@@ -8,6 +8,7 @@ import { infinitePageSize, useDebounced, useInfiniteLoad } from '@/lib/use-load'
 import { useSave } from '@/lib/use-save'
 import { EmptyState, FormActions, InfiniteFooter, Modal } from './workspace'
 import { Button } from './ui/button'
+import { PasswordField } from './ui/password-field'
 
 type Account = {
   id: string; username: string | null; email: string | null; display_name: string; role: string | null
@@ -134,8 +135,8 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
           </select></label>}
         </>}
         {showPassword && <>
-          <label>New password<input type="password" name="password" placeholder="Enter a new password" autoComplete="new-password" minLength={8} required /></label>
-          <label>Confirm password<input type="password" name="confirm" placeholder="Confirm the new password" autoComplete="new-password" minLength={8} required /></label>
+          <PasswordField label="New password" name="password" placeholder="Enter a new password" autoComplete="new-password" minLength={8} required />
+          <PasswordField label="Confirm password" name="confirm" placeholder="Confirm the new password" autoComplete="new-password" minLength={8} required />
         </>}
         {action === 'archive' && <p>This person will lose access to Canta. Their posts and practice logs will stay available.</p>}
         {action === 'restore' && <p>This person will be able to sign in again with their existing account.</p>}

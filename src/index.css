@@ -328,6 +328,11 @@
 .practice-dates { grid-template-columns: 1.25fr 1fr 1fr; }
 :where(input, textarea, select) { width: 100%; min-height: 2.75rem; border: 1px solid var(--input); border-radius: .5rem; padding: .48rem .65rem; background: var(--card); color: var(--foreground); font-size: 1rem; font-weight: 400; }
 :where(input, textarea)::placeholder { color: var(--muted-foreground); }
+.password-field { display: grid; gap: .32rem; min-width: 0; }
+.password-entry { position: relative; }
+.password-entry input { padding-inline-end: 3rem; }
+.password-entry input::-ms-reveal { display: none; }
+.password-entry button { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); width: 2.75rem; }
 textarea { resize: vertical; }
 .form-actions, .login-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; }
 .form-error, .app-notice { border: 1px solid var(--input); border-inline-start: 3px solid var(--destructive); border-radius: .25rem; padding: .6rem .7rem; color: var(--destructive); background: var(--muted); font-size: .85rem; }

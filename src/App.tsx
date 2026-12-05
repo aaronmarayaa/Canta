@@ -4,6 +4,7 @@ import { BookOpen, CalendarDays, ChevronDown, LayoutDashboard, LogOut, Users, Us
 import clef from '@/assets/treble-clef.png'
 import { AudioPlayerDock } from '@/components/audio-player'
 import { Button } from '@/components/ui/button'
+import { PasswordField } from '@/components/ui/password-field'
 import { AudioPlayerContext, createAudioPlayer } from '@/lib/audio-player'
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase'
 import { createStudyApi, readProfile } from '@/lib/study-api'
@@ -301,8 +302,8 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
                   autoCapitalize="none" spellCheck={false} required disabled={busy} value={loginName} onChange={(event) => setLoginName(event.target.value)} /></label>}
                 {requestingReset && <p>For an account without a recovery email, ask your choir admin to reset your password.</p>}
                 {resetting && loginName && <p>{loginName}</p>}
-                {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" placeholder={resetting ? 'Enter a new password' : 'Enter your password'} autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
-                {resetting && <label>Confirm password<input type="password" name="confirm-password" placeholder="Confirm the new password" autoComplete="new-password" required disabled={busy} /></label>}
+                {!requestingReset && <PasswordField label={resetting ? 'New password' : 'Password'} name="password" placeholder={resetting ? 'Enter a new password' : 'Enter your password'} autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} />}
+                {resetting && <PasswordField label="Confirm password" name="confirm-password" placeholder="Confirm the new password" autoComplete="new-password" required disabled={busy} />}
                 <Button type="submit" disabled={busy}>{busy ? labels.pending : labels.submit}</Button>
               </form>
               <div className="auth-switch">
