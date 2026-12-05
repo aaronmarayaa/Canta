@@ -2,3 +2,6 @@ project_id = "canta"
 
 [auth]
 enable_signup = false
+
+[functions.canta-username-sign-in]
+verify_jwt = false

@@ -1,4 +1,5 @@
 import { createClient, type AdminUserAttributes } from 'npm:@supabase/supabase-js@2.119.2'
+import { loginDomain, normalizeUsername, validUsername } from '../_shared/username.ts'
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -32,10 +33,12 @@ Deno.serve(async (request) => {
     }
     const { action, id } = body
     const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth })
+    let previousUsername: string | null = null
     if (action !== 'create') {
       if (typeof id !== 'string' || !idPattern.test(id)) return reply({ error: 'Choose a valid account.' }, 400)
-      const target = await service.from('canta_profiles').select('is_admin').eq('id', id).maybeSingle()
+      const target = await service.from('canta_profiles').select('is_admin,username').eq('id', id).maybeSingle()
       if (target.error) return reply({ error: 'Could not check this account.' }, 503)
+      previousUsername = target.data?.username ?? null
       if (id === user.id || target.data?.is_admin) {
         const editingSelf = id === user.id && (action === 'password' || (action === 'edit' && body.role === 'organizer' && body.group === null))
         if (!editingSelf) return reply({ error: 'Admin accounts are protected. You can edit your own details and password.' }, 403)
@@ -45,9 +48,19 @@ Deno.serve(async (request) => {
     const attributes: AdminUserAttributes = {}
     if (action === 'create' || action === 'edit') {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
-      const email = typeof body.email === 'string' ? body.email.trim() : ''
-      if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return reply({ error: 'Enter a name and a valid email address.' }, 400)
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+      const username = body.username === undefined ? previousUsername ?? '' : normalizeUsername(body.username)
+      if (!name || name.length > 100) return reply({ error: 'Enter a full name.' }, 400)
+      if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith(`@${loginDomain}`))) {
+        return reply({ error: 'Enter a valid recovery email or leave it blank.' }, 400)
+      }
+      if ((action === 'create' || previousUsername || !email || username) && !validUsername.test(username)) {
+        return reply({ error: 'Enter a username of 3–32 letters, numbers, periods, underscores, or hyphens. Start with a letter or number.' }, 400)
+      }
+      if (username && username !== previousUsername) {
+        const lookup = await service.rpc('canta_login_identity', { p_username: username }).maybeSingle()
+        if (lookup.error) return reply({ error: 'Could not check the username.' }, 503)
+        if (lookup.data && lookup.data.id !== id) return reply({ error: 'This username is already in use.' }, 409)
       }
       if (typeof body.role !== 'string' || !body.role || body.role.length > 100) return reply({ error: 'Choose a role.' }, 400)
       const role = await caller.from('canta_roles').select('id,access_level').eq('id', body.role).maybeSingle()
@@ -61,8 +74,11 @@ Deno.serve(async (request) => {
       } else if (body.group !== null) {
         return reply({ error: 'Organizer roles cover all choir groups.' }, 400)
       }
-      attributes.email = email
-      attributes.app_metadata = { canta_managed_profile: { name, role: role.data.access_level, role_id: role.data.id, group: body.group, revision: crypto.randomUUID() } }
+      const accountId = action === 'create' ? crypto.randomUUID() : id
+      if (action === 'create') attributes.id = accountId
+      attributes.email = email || `${accountId}@${loginDomain}`
+      attributes.email_confirm = true
+      attributes.app_metadata = { canta_managed_profile: { name, username, role: role.data.access_level, role_id: role.data.id, group: body.group, revision: crypto.randomUUID() } }
     }
     if (action === 'password' || action === 'create') {
       if (typeof body.password !== 'string' || body.password.length < 8 || new TextEncoder().encode(body.password).length > 72) {
@@ -73,7 +89,7 @@ Deno.serve(async (request) => {
     if (action === 'archive') attributes.ban_duration = '876000h'
     if (action === 'restore') attributes.ban_duration = 'none'
     const { error } = action === 'create'
-      ? await service.auth.admin.createUser({ ...attributes, email_confirm: true })
+      ? await service.auth.admin.createUser(attributes)
       : await service.auth.admin.updateUserById(id, attributes)
     if (error) {
       if (['email_exists', 'user_already_exists'].includes(error.code ?? '')) return reply({ error: 'An account already uses this email.' }, 409)

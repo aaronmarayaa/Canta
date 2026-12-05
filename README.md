@@ -29,7 +29,9 @@ npm run build
 
 In **Accounts**, an admin can use **Add choir group** or **Add role**. Each named role uses either member access within an assigned group or organizer access across groups. Use **+** to create an account or **Edit account** to assign an existing account a role and group.
 
-Use **Forgot password?** on the sign-in screen to request a reset link. Open the email link and enter the new password on the Canta page it opens. Password reset uses the same Supabase redirect URLs and email settings as registration. [Supabase password recovery](https://supabase.com/docs/guides/auth/passwords#resetting-a-password)
+Give each new account a unique username and password. Usernames are case-insensitive. Recovery email is optional, and an admin-created account can sign in immediately. Existing accounts can keep using their email and password. An admin can add a username later with **Edit account**.
+
+Members with a recovery email can use **Forgot password?** to request a reset link. For a member without email, use **Accounts → Change password**. [Supabase password recovery](https://supabase.com/docs/guides/auth/passwords#resetting-a-password)
 
 A Canta admin can also use **Accounts → Pending** to assign accounts registered before public signup closed. For an initial manual setup in the SQL Editor, replace the example names and emails with the confirmed users and choose an existing choir group ID for each member.
 
@@ -50,10 +52,10 @@ Sign in as the organizer to add a song under **Study files** and upload a PDF or
 ## Enable admin accounts
 
 1. Run [the admin accounts migration](supabase/migrations/20261204000100_canta_admin_accounts.sql) in the Canta project's SQL Editor.
-   Then run [the choir directory migration](supabase/migrations/20261205000100_canta_choir_directory.sql) and deploy the current versions of both `canta-admin-accounts` and `canta-cloudinary-practice-photos`.
+   Then apply the [choir directory](supabase/migrations/20261205000100_canta_choir_directory.sql) and [username](supabase/migrations/20261205000200_canta_usernames.sql) migrations in order. Deploy the current `canta-cloudinary-practice-photos` function for choir group support.
 2. For the first admin, grant an active, confirmed account `role = 'organizer'`, `group_id = null`, and `is_admin = true` in its Canta profile. The one-time SQL prepared for this installation is in `supabase/first-admin.local/assign.sql`. That local file is excluded from Git.
-3. Deploy [canta-admin-accounts](supabase/functions/canta-admin-accounts/index.ts) to the same project. From a signed-in Supabase CLI, run `supabase functions deploy canta-admin-accounts --project-ref eongchjyitocbdfyblxq --no-verify-jwt`. For a Dashboard deployment, use the same function name and turn off the legacy JWT check. The function verifies the signed-in user with Supabase Auth and checks their current admin permission before using the server-side Auth Admin API. Supabase supplies the server credentials.
-4. Deploy the updated frontend and sign in as the admin. **Accounts** lists active, pending and archived accounts. Use **+** to add a member or organizer with an initial password, or the account menu to edit a name, sign-in email, role or group, change a password, archive or restore access. Existing admin accounts are protected from reassignment and archiving through this page. Admins can change their own password.
+3. Deploy the account and sign-in functions with `supabase functions deploy canta-admin-accounts canta-username-sign-in --project-ref eongchjyitocbdfyblxq --no-verify-jwt`. The admin function checks the caller’s current admin permission. The public sign-in function privately resolves the username and asks Supabase Auth to verify the password. Accounts without a recovery email use a non-deliverable Auth identifier.
+4. Deploy the frontend and sign in as the admin. **Accounts** lists active, pending and archived accounts. Use **+** to add an account, or the account menu to edit a username, recovery email, role or group, change a password, archive or restore access. Existing admin accounts are protected from reassignment and archiving through this page. Admins can change their own password.
 
 ## Study files and practice
 

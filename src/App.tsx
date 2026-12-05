@@ -147,7 +147,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
     ? 'This email link has expired or was already used. Request a new link.' : '')
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<AuthForm>(() => new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery' ? 'reset-password' : 'sign-in')
-  const [email, setEmail] = useState('')
+  const [loginName, setLoginName] = useState('')
   const [notice, setNotice] = useState('')
   const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null)
   const authHeading = useRef<HTMLHeadingElement>(null)
@@ -172,7 +172,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
         if (event === 'PASSWORD_RECOVERY' && session) {
           setRecoveryUserId(nextUserId)
           setForm('reset-password')
-          setEmail(session.user.email ?? '')
+          setLoginName(session.user.email ?? '')
           setError('')
           setNotice('')
         } else {
@@ -188,6 +188,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
     setError('')
     setNotice(message)
     setForm(next)
+    if (next === 'forgot-password' && !loginName.includes('@')) setLoginName('')
     if (next !== 'reset-password') setRecoveryUserId(null)
     if (new URLSearchParams(location.hash.slice(1)).has('error_code')) {
       history.replaceState(history.state, '', `${location.pathname}${location.search}`)
@@ -199,9 +200,10 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
     event.preventDefault()
     if (auth.status !== 'ready' || busy || (resetting && !hasRecoverySession)) return
     const values = new FormData(event.currentTarget)
-    const credentials = { email: String(values.get('email') ?? '').trim(), password: String(values.get('password') ?? '') }
+    const identifier = String(values.get('identifier') ?? '').trim()
+    const password = String(values.get('password') ?? '')
 
-    if (resetting && credentials.password !== values.get('confirm-password')) {
+    if (resetting && password !== values.get('confirm-password')) {
       setError('The passwords must match.')
       return
     }
@@ -211,7 +213,7 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
     try {
       const redirectTo = `${window.location.origin}${window.location.pathname}`
       if (requestingReset) {
-        const result = await auth.db.auth.resetPasswordForEmail(credentials.email, { redirectTo })
+        const result = await auth.db.auth.resetPasswordForEmail(identifier, { redirectTo })
         if (result.error) {
           setError(passwordResetErrors.get(result.error.code ?? '') ?? 'Could not send the reset link. Try again.')
         } else {
@@ -223,18 +225,28 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
           setRecoveryUserId(null)
           return
         }
-        const result = await auth.db.auth.updateUser({ password: credentials.password })
+        const result = await auth.db.auth.updateUser({ password })
         if (result.error) {
           setError(passwordResetErrors.get(result.error.code ?? '') ?? 'Could not update your password. Try again or request a new link.')
         } else {
           switchForm('sign-in', 'Your password was updated.')
         }
-      } else {
-        const result = await auth.db.auth.signInWithPassword(credentials)
+      } else if (identifier.includes('@')) {
+        const result = await auth.db.auth.signInWithPassword({ email: identifier, password })
         if (result.error) {
           setError(result.error.code === 'user_banned' ? 'Your account is archived. Contact a Canta admin to restore access.' : result.error.code === 'email_not_confirmed'
-            ? 'Confirm your email before signing in. Check your inbox for the confirmation link.'
+            ? 'Ask a Canta admin to activate your existing account.'
             : 'Could not sign in. Check your email and password and try again.')
+        }
+      } else {
+        const result = await auth.db.functions.invoke('canta-username-sign-in', { body: { username: identifier, password } })
+        if (result.error || !result.data?.access_token || !result.data?.refresh_token) {
+          const status = result.response?.status
+          setError(status === 429 ? 'Too many attempts. Try again later.' : status === 401
+            ? 'Check your username and password and try again.' : 'Could not reach the sign-in service. Try again.')
+        } else {
+          const { error } = await auth.db.auth.setSession(result.data)
+          if (error) setError('Could not start your session. Please sign in again.')
         }
       }
     } catch {
@@ -284,8 +296,10 @@ function LiveWorkspace({ onDemo }: { onDemo?: () => void }) {
               <Button onClick={() => switchForm('forgot-password')}>Request a new link</Button>
             </> : <>
               <form key={form} className="login-form" onSubmit={submitAuth} aria-busy={busy}>
-                {!resetting && <label>Email<input type="email" name="email" autoComplete="username" required disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
-                {resetting && email && <p>{email}</p>}
+                {!resetting && <label>{requestingReset ? 'Recovery email' : 'Username or email'}<input type={requestingReset ? 'email' : 'text'} name="identifier" autoComplete={requestingReset ? 'email' : 'username'}
+                  autoCapitalize="none" spellCheck={false} required disabled={busy} value={loginName} onChange={(event) => setLoginName(event.target.value)} /></label>}
+                {requestingReset && <p>For an account without a recovery email, ask your choir admin to reset your password.</p>}
+                {resetting && loginName && <p>{loginName}</p>}
                 {!requestingReset && <label>{resetting ? 'New password' : 'Password'}<input type="password" name="password" autoComplete={resetting ? 'new-password' : 'current-password'} required disabled={busy} /></label>}
                 {resetting && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" required disabled={busy} /></label>}
                 <Button type="submit" disabled={busy}>{busy ? labels.pending : labels.submit}</Button>

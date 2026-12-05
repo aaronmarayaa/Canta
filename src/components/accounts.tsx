@@ -10,7 +10,7 @@ import { EmptyState, FormActions, InfiniteFooter, Modal } from './workspace'
 import { Button } from './ui/button'
 
 type Account = {
-  id: string; email: string; display_name: string; role: string | null
+  id: string; username: string | null; email: string | null; display_name: string; role: string | null
   group_id: GroupId | null; is_admin: boolean; status: 'active' | 'archived' | 'pending'
 }
 type Dialog = { action: 'create' } | { action: 'edit' | 'password' | 'archive' | 'restore'; account: Account }
@@ -40,7 +40,7 @@ export default function Accounts({ userId, onProfileChange, onDirectoryChange }:
         </div>
       </div>
       <div className="account-filters">
-        <label className="search-field"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search accounts by name or email" placeholder="Search name or email" value={search} maxLength={254} onChange={event => setSearch(event.target.value)} /></label>
+        <label className="search-field"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search accounts by name, username, or email" placeholder="Search accounts" value={search} maxLength={254} onChange={event => setSearch(event.target.value)} /></label>
         <select aria-label="Account status" value={status} onChange={event => setStatus(event.target.value)}>
           <option value="all">All accounts</option><option value="active">Active</option><option value="pending">Pending</option><option value="archived">Archived</option>
         </select>
@@ -70,11 +70,12 @@ function AccountList({ userId, search, status, open }: { userId: string; search:
     <ul className="accounts-list">{page.items.map(account => <li key={account.id}>
       <div className="account-identity">
         <strong>{account.display_name}{account.id === userId && <small> (you)</small>}</strong>
-        <span>{account.email}</span>
+        {account.username && <span>{account.username}</span>}
+        {account.email && <span>{account.email}</span>}
         <small>{account.is_admin ? 'Admin' : roles.find(role => role.id === account.role)?.name ?? 'Awaiting assignment'}{account.role && account.group_id && ` · ${groupName(account.group_id, groups)}`} · {account.status}</small>
       </div>
       {(!account.is_admin || account.id === userId) && <DropdownMenu.Root modal={false}>
-        <DropdownMenu.Trigger asChild><Button size="icon" variant="ghost" aria-label={`Actions for ${account.email}`} title="Account actions"><EllipsisVertical /></Button></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger asChild><Button size="icon" variant="ghost" aria-label={`Actions for ${account.username ?? account.email ?? account.display_name}`} title="Account actions"><EllipsisVertical /></Button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="post-menu" align="end" sideOffset={4} collisionPadding={10}>
           <DropdownMenu.Item className="post-menu-item" onSelect={() => open({ action: 'edit', account })}><SquarePen size={17} /> Edit account</DropdownMenu.Item>
           <DropdownMenu.Item className="post-menu-item" onSelect={() => open({ action: 'password', account })}><KeyRound size={17} /> Change password</DropdownMenu.Item>
@@ -104,7 +105,7 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
     const fields = new FormData(event.currentTarget)
     void save.run(async () => {
       const body: Record<string, unknown> = { action, id: account?.id }
-      if (showProfile) Object.assign(body, { name: fields.get('name'), email: fields.get('email'), role, group: requiresGroup ? fields.get('group') : null })
+      if (showProfile) Object.assign(body, { name: fields.get('name'), username: fields.get('username'), email: fields.get('email'), role, group: requiresGroup ? fields.get('group') : null })
       if (showPassword) {
         if (fields.get('password') !== fields.get('confirm')) throw new Error('The passwords must match.')
         body.password = fields.get('password')
@@ -117,12 +118,16 @@ function AccountDialog({ dialog, onClose, onSaved }: { dialog: Dialog; onClose: 
       }
     })
   }
-  return <Modal title={titles[action]} description={account?.email} onClose={onClose} busy={save.busy}>
+  return <Modal title={titles[action]} description={account?.username ?? account?.email ?? undefined} onClose={onClose} busy={save.busy}>
     <form className="dialog-form" onSubmit={submit}>
       <fieldset className="form-fieldset" disabled={save.busy}>
         {showProfile && <>
           <label>Full name<input name="name" autoComplete="off" defaultValue={account?.display_name} maxLength={100} required /></label>
-          <label>Sign-in email<input name="email" type="email" autoComplete="off" defaultValue={account?.email} maxLength={254} required /></label>
+          <label>Username<input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
+            defaultValue={account?.username ?? ''} required={action === 'create' || Boolean(account?.username)}
+            minLength={3} maxLength={32} pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,31}"
+            title="Use 3–32 letters, numbers, periods, underscores, or hyphens. Start with a letter or number." /></label>
+          <label>Recovery email (optional)<input name="email" type="email" autoComplete="off" defaultValue={account?.email ?? ''} maxLength={254} /></label>
           {account?.is_admin ? <p>Role · Admin</p> : <label>Role<select value={role} onChange={event => setRole(event.target.value)}>{roles.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></label>}
           {requiresGroup && <label>Choir group<select name="group" defaultValue={account?.group_id ?? ''} required>
             <option value="" disabled>Choose a group</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
