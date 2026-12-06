@@ -4,7 +4,7 @@ Canta gives choir groups a dashboard for priorities and announcements, song fold
 
 ## Run locally
 
-Use Node.js 22.12+ in the Node 22 line, or Node.js 24+.
+Use Node.js 22.13+ in the Node 22 line, or Node.js 24+.
 
 ```powershell
 npm ci

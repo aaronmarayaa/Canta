@@ -5,6 +5,7 @@ import { fileKinds, isDocument, studySections, type LibraryEntry, type Song, typ
 import { infinitePageSize, useDebounced, useInfiniteLoad, useLoad, type LoadedPages } from '@/lib/use-load'
 import { useSave } from '@/lib/use-save'
 import { RecordingPreview } from './audio-player'
+import { ScorePdf } from './score-pdf'
 import { FileForm, FolderForm, SongForm } from './forms'
 import { EntryMenu, FileMenu, LibraryEntryDialog, StudyFileDialog, type EntryAction, type EntryDialog, type FileAction } from './library-actions'
 import { Button } from './ui/button'
@@ -384,6 +385,7 @@ function ScoreViewer({ file, repository, onBack, onClose }: {
   const url = resource.result.status === 'ready' ? resource.result.data.url : undefined
   const image = file.mediaType?.startsWith('image/')
   const openLabel = `Open ${image ? 'image' : 'PDF'} in new tab`
+  const [drawPdf] = useState(() => navigator.maxTouchPoints > 0 || !navigator.pdfViewerEnabled || window.matchMedia('(max-width: 48rem)').matches)
   return <Modal title={file.title} onClose={onClose} className="score-viewer" headerActions={<>
     {onBack && <Button type="button" variant="ghost" size="icon" aria-label="Back to music sheets" title="Back to music sheets" onClick={onBack}><ArrowLeft /></Button>}
     {url && <Button asChild variant="ghost" size="icon"><a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel} title={openLabel}><ExternalLink /></a></Button>}
@@ -391,6 +393,7 @@ function ScoreViewer({ file, repository, onBack, onClose }: {
     <div className="score-pages">
       {!url ? <LoadState failed={resource.result.status === 'error'} retry={resource.retry} loading="Opening music sheet…" /> :
         image ? <img src={url} alt={file.title} decoding="async" referrerPolicy="no-referrer" /> :
+        drawPdf ? <ScorePdf key={url} url={url} title={file.title} /> :
         <iframe src={`${url}#view=FitH&pagemode=none`} title={file.title} referrerPolicy="no-referrer" />}
     </div>
   </Modal>

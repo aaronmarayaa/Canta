@@ -16,6 +16,7 @@
     "cn": "^0.5.2",
     "fflate": "0.8.2",
     "lucide-react": "1.81.0",
+    "pdfjs-dist": "6.5.438",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -29,9 +30,10 @@
     "oxlint": "^1.94.0",
     "tailwindcss": "4.3.5",
     "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vite-plugin-static-copy": "4.1.1"
   },
   "engines": {
-    "node": "^22.12.0 || >=24.0.0"
+    "node": "^22.13.0 || >=24.0.0"
   }
 }
