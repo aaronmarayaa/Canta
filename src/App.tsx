@@ -12,6 +12,7 @@ import { ChoirDirectoryContext, demoDirectory } from '@/lib/choir-directory'
 import { groupName, type GroupId, type Profile, type StudyRepository } from '@/lib/study'
 import { useLoad } from '@/lib/use-load'
 import Dashboard from '@/components/dashboard'
+import type { FolderHistory, LibraryView } from '@/components/library'
 
 const Library = lazy(() => import('@/components/library'))
 const Practice = lazy(() => import('@/components/practice'))
@@ -69,6 +70,8 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
   const identity = profile.isAdmin ? 'Admin' : roles.find(role => role.id === (profile.roleId ?? profile.role))?.name
   const [revision, setRevision] = useState(0)
   const [audioPlayer] = useState(createAudioPlayer)
+  const [folderHistory] = useState(() => new Map<string | null, FolderHistory>())
+  const [libraryView, setLibraryView] = useState<LibraryView>('list')
 
   useEffect(() => {
     const update = () => {
@@ -116,7 +119,7 @@ export function Workspace({ profile, repository, userId, demo, onRole, onProfile
       <main className="workspace-main" id="main-content" tabIndex={-1}>
         <Suspense fallback={<p className="route-loading" role="status">Loading {route.section.label.toLowerCase()}…</p>}>
           {route.section.id === 'accounts' && profile.isAdmin && userId ? <Accounts userId={userId} onDirectoryChange={setDirectory} onProfileChange={onProfileChange} /> :
-            route.section.id === 'study-files' ? <Library {...shared} piece={route.piece} folderId={route.folder} fileId={route.file} /> : route.section.id === 'practice' ? <Practice key={`${profile.groupId ?? 'organizer'}:${route.session ?? ''}`} {...shared} session={route.session} /> : <Dashboard key={profile.groupId ?? 'organizer'} {...shared} />}
+            route.section.id === 'study-files' ? <Library {...shared} history={folderHistory} view={libraryView} onView={setLibraryView} piece={route.piece} folderId={route.folder} fileId={route.file} /> : route.section.id === 'practice' ? <Practice key={`${profile.groupId ?? 'organizer'}:${route.session ?? ''}`} {...shared} session={route.session} /> : <Dashboard key={profile.groupId ?? 'organizer'} {...shared} />}
         </Suspense>
       </main>
       <AudioPlayerDock />

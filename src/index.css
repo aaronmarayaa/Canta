@@ -216,10 +216,6 @@
 .library-menu-item[data-highlighted], .post-menu-item[data-highlighted] { background: var(--accent); }
 .library-menu-item[data-disabled] { opacity: .5; }
 .library-menu-delete { color: var(--destructive); }
-.file-group-trigger { justify-content: space-between; }
-.file-group-trigger span, .file-group-label { max-width: 14rem; overflow-wrap: anywhere; }
-.file-group-trigger svg { flex: none; }
-.file-group-label { padding: .2rem .65rem .4rem; color: var(--muted-foreground); font-size: .75rem; }
 .library-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1.15rem; padding: 1.25rem 1.5rem; font-size: .87rem; overflow-wrap: anywhere; }
 .library-details dt { color: var(--muted-foreground); }
 .move-location { display: flex; align-items: center; gap: .45rem; font-size: .86rem; font-weight: 650; overflow-wrap: anywhere; }
@@ -321,6 +317,14 @@
 .modal-header { display: flex; align-items: start; justify-content: space-between; gap: .7rem; padding: 1.15rem 1.5rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .modal-header h2 { font-size: clamp(1.65rem, 4vw, 2.03rem); letter-spacing: -.035em; }
 .modal-header p { margin-top: .28rem; color: var(--muted-foreground); font-size: .85rem; line-height: 1.5; }
+.score-viewer[open] { inset: 0; transform: none; margin: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; display: flex; flex-direction: column; overflow: hidden; border: 0; border-radius: 0; }
+.score-viewer .modal-header { flex: none; align-items: center; gap: .25rem; padding: max(.125rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right)) .125rem max(1rem, env(safe-area-inset-left)); }
+.score-viewer .modal-header > div { min-width: 0; flex: 1; }
+.score-viewer h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1rem/1.4 var(--font-sans); letter-spacing: normal; }
+.score-viewer .modal-header [data-slot='button'] { width: 2.75rem; }
+.score-pages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--muted); }
+.score-pages iframe { display: block; width: 100%; height: 100%; border: 0; }
+.score-pages img { display: block; width: 100%; height: auto; margin-inline: auto; }
 .dialog-form { display: grid; gap: 1rem; padding: 1.2rem 1.5rem 1.5rem; }
 .form-fieldset { display: grid; gap: .9rem; min-width: 0; border: 0; }
 .dialog-form label, .login-form label { display: grid; gap: .32rem; min-width: 0; color: var(--foreground); font-weight: 640; font-size: .82rem; }

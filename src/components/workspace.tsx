@@ -14,8 +14,8 @@ export function LoadState({ failed, retry, loading = 'Loading…' }: { failed: b
   return <EmptyState title="This section could not load."><Button variant="outline" onClick={retry}>Try again</Button></EmptyState>
 }
 
-export function Modal({ title, description, children, onClose, busy, wide, className = '' }: {
-  title: string; description?: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; className?: string
+export function Modal({ title, description, children, onClose, busy, wide, className = '', headerActions }: {
+  title: string; description?: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; className?: string; headerActions?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -36,6 +36,7 @@ export function Modal({ title, description, children, onClose, busy, wide, class
     >
       <header className="modal-header">
         <div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div>
+        {headerActions}
         <Button variant="ghost" size="icon" aria-label="Close dialog" disabled={busy} onClick={onClose}><X /></Button>
       </header>
       {children}

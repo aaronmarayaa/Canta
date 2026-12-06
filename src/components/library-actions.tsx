@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ChevronRight, Download, EllipsisVertical, Folder, FolderInput, Info, Link, Pencil, Trash2 } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowLeft, Download, EllipsisVertical, Folder, FolderInput, Info, Link, Pencil, Trash2 } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { formatDate, type LibraryDetails, type LibraryEdit, type LibraryEntry, type StudyFile, type StudyFolder, type StudyRepository } from '@/lib/study'
 import { infinitePageSize, useInfiniteLoad, useLoad } from '@/lib/use-load'
@@ -32,42 +32,12 @@ export function FileMenu({ title, ...props }: MenuProps<FileAction>) {
   return <ActionMenu title={title}><ActionItems {...props} actions={fileActions} /></ActionMenu>
 }
 
-export function FileGroupMenu({ title, files, organizer, onSelect }: {
-  title: string; files: StudyFile[]; organizer: boolean; onSelect: (action: FileAction, file: StudyFile) => void
-}) {
-  const [selected, setSelected] = useState<StudyFile | null>(null)
-  const back = useRef<HTMLDivElement>(null)
-  const restoreFocus = useRef<string | null>(null)
-
-  useEffect(() => { if (selected) back.current?.focus() }, [selected])
-
-  return <ActionMenu title={title} onClose={() => setSelected(null)}>
-    {selected ? <>
-      <DropdownMenu.Item ref={back} className="library-menu-item" onSelect={(event) => {
-        event.preventDefault()
-        restoreFocus.current = selected.id
-        setSelected(null)
-      }}><ArrowLeft size={16} aria-hidden="true" /> All files</DropdownMenu.Item>
-      <DropdownMenu.Label className="file-group-label">{selected.title}</DropdownMenu.Label>
-      <ActionItems actions={fileActions} organizer={organizer} onSelect={(action) => onSelect(action, selected)} />
-    </> : files.map((file) => <DropdownMenu.Item key={file.id} className="library-menu-item file-group-trigger" ref={(element) => {
-      if (element && restoreFocus.current === file.id) {
-        restoreFocus.current = null
-        element.focus()
-      }
-    }} onSelect={(event) => { event.preventDefault(); setSelected(file) }}>
-      <span>{file.title}</span><ChevronRight size={16} aria-hidden="true" />
-    </DropdownMenu.Item>)}
-  </ActionMenu>
-}
-
-function ActionMenu({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) {
+function ActionMenu({ title, children }: { title: string; children: ReactNode }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
 
   return <DropdownMenu.Root modal={false} onOpenChange={(open) => {
     if (open) setDialog(trigger.current?.closest('dialog') ?? null)
-    else onClose?.()
   }}>
     <DropdownMenu.Trigger asChild>
       <Button ref={trigger} type="button" variant="ghost" size="icon" className="library-icon-button" title="More actions" aria-label={`More actions for ${title}`}>

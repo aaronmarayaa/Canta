@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlignLeft, ArrowLeft, ArrowRight, AudioLines, FilePlus, FileText, Folder, FolderPlus, Headphones, LayoutGrid, List, Music2, Plus, Search } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AlignLeft, ArrowLeft, ArrowRight, AudioLines, ExternalLink, FilePlus, FileText, Folder, FolderPlus, Headphones, LayoutGrid, List, Music2, Plus, Search } from 'lucide-react'
 import { useAudioPlayer } from '@/lib/audio-player'
 import { fileKinds, isDocument, studySections, type LibraryEntry, type Song, type StudyFile, type StudyFolder, type StudyRepository, type StudySection } from '@/lib/study'
-import { infinitePageSize, useDebounced, useInfiniteLoad, useLoad } from '@/lib/use-load'
+import { infinitePageSize, useDebounced, useInfiniteLoad, useLoad, type LoadedPages } from '@/lib/use-load'
 import { useSave } from '@/lib/use-save'
 import { RecordingPreview } from './audio-player'
 import { FileForm, FolderForm, SongForm } from './forms'
-import { EntryMenu, FileGroupMenu, FileMenu, LibraryEntryDialog, StudyFileDialog, type EntryAction, type EntryDialog, type FileAction } from './library-actions'
+import { EntryMenu, FileMenu, LibraryEntryDialog, StudyFileDialog, type EntryAction, type EntryDialog, type FileAction } from './library-actions'
 import { Button } from './ui/button'
 import { EmptyState, InfiniteFooter, LoadState, Modal, type WorkspaceProps } from './workspace'
 
@@ -69,18 +69,28 @@ function LibraryBreadcrumb({ repository, parentId, title }: { repository: StudyR
   </nav>
 }
 
-type LibraryView = 'list' | 'grid'
+export type LibraryView = 'list' | 'grid'
+export type FolderHistory = {
+  search?: string; scrollY?: number; entryId?: string
+  results?: { term: string; revision: number; pages: LoadedPages<LibraryEntry> }
+}
+type FolderProps = WorkspaceProps & { folderId: string | null; history: Map<string | null, FolderHistory>; view: LibraryView; onView: (view: LibraryView) => void }
+const catalogueCacheMs = 60_000
 
-export default function Library(props: WorkspaceProps & { piece: string | null; folderId: string | null; fileId: string | null }) {
-  const [view, setView] = useState<LibraryView>('list')
+export default function Library(props: FolderProps & { piece: string | null; fileId: string | null }) {
   if (props.piece) return <SongDetail key={props.piece} {...props} id={props.piece} />
-  return <FolderContents key={props.folderId ?? 'root'} {...props} view={view} onView={setView} />
+  return <FolderContents key={props.folderId ?? 'root'} {...props} />
 }
 
-function FolderContents({ repository, profile, revision, onChange, folderId, view, onView }: WorkspaceProps & {
-  folderId: string | null; view: LibraryView; onView: (view: LibraryView) => void
-}) {
-  const [search, setSearch] = useState('')
+function FolderContents({ repository, profile, revision, onChange, folderId, history, view, onView }: FolderProps) {
+  const [search, setSearch] = useState(() => history.get(folderId)?.search ?? '')
+  const saveHistory = useCallback((change: Partial<FolderHistory>) => {
+    history.set(folderId, { ...history.get(folderId), ...change })
+  }, [history, folderId])
+  function changeSearch(value: string) {
+    saveHistory({ search: value, scrollY: 0, entryId: undefined })
+    setSearch(value)
+  }
   const [adding, setAdding] = useState<'folder' | 'song' | null>(null)
   const [selection, setSelection] = useState<EntryDialog | null>(null)
   const [notice, setNotice] = useState('')
@@ -135,7 +145,7 @@ function FolderContents({ repository, profile, revision, onChange, folderId, vie
             </div>}
           </div>
           <div className="library-tools">
-            <div className="search-field catalogue-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search folders and songs" value={search} maxLength={120} placeholder={folder ? 'Search this folder' : 'Search folders and songs'} onChange={(event) => setSearch(event.target.value)} /></div>
+            <div className="search-field catalogue-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search folders and songs" value={search} maxLength={120} placeholder={folder ? 'Search this folder' : 'Search folders and songs'} onChange={(event) => changeSearch(event.target.value)} /></div>
             <div className="library-view" role="group" aria-label="Study files view">
               <Button type="button" size="icon" variant="ghost" className="library-icon-button" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => onView('list')}><List className="size-5" aria-hidden="true" /></Button>
               <Button type="button" size="icon" variant="ghost" className="library-icon-button" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => onView('grid')}><LayoutGrid className="size-5" aria-hidden="true" /></Button>
@@ -143,7 +153,7 @@ function FolderContents({ repository, profile, revision, onChange, folderId, vie
           </div>
           {download.busy ? <p role="status">Preparing ZIP…</p> : download.error ? <p role="alert" className="form-error">{download.error}</p> : notice && <p role="status">{notice}</p>}
         </header>
-        <CatalogueList key={`${revision}:${term}`} repository={repository} folderId={folderId} term={term} view={view} organizer={organizer} downloading={download.busy} onClear={() => setSearch('')} onAction={selectAction} />
+        <CatalogueList key={`${revision}:${term}`} saved={history.get(folderId)} saveHistory={saveHistory} revision={revision} repository={repository} folderId={folderId} term={term} view={view} organizer={organizer} downloading={download.busy} onClear={() => changeSearch('')} onAction={selectAction} />
       </section>
       {adding === 'folder' && <FolderForm repository={repository} folderId={folderId} onClose={() => setAdding(null)} onAdded={(id) => openCreated(id, 'folder')} />}
       {adding === 'song' && <SongForm repository={repository} folderId={folderId} onClose={() => setAdding(null)} onAdded={(id) => openCreated(id, 'song')} />}
@@ -152,11 +162,35 @@ function FolderContents({ repository, profile, revision, onChange, folderId, vie
   )
 }
 
-function CatalogueList({ repository, folderId, term, view, organizer, downloading, onClear, onAction }: {
-  repository: StudyRepository; folderId: string | null; term: string; view: LibraryView; organizer: boolean; downloading: boolean
+function CatalogueList({ saved, saveHistory, revision, repository, folderId, term, view, organizer, downloading, onClear, onAction }: {
+  saved?: FolderHistory; saveHistory: (change: Partial<FolderHistory>) => void; revision: number; repository: StudyRepository; folderId: string | null; term: string; view: LibraryView; organizer: boolean; downloading: boolean
   onClear: () => void; onAction: (action: EntryAction, entry: LibraryEntry, href: string) => void
 }) {
-  const list = useInfiniteLoad((offset, signal) => repository.listLibrary(folderId, term, offset, infinitePageSize, signal))
+  const [previous] = useState(() => saved?.results?.term === term ? saved : undefined)
+  const cached = previous?.results
+  const [initial] = useState(() => cached?.revision === revision && Date.now() - cached.pages.loadedAt < catalogueCacheMs ? cached.pages : undefined)
+  const list = useInfiniteLoad((offset, signal) => repository.listLibrary(folderId, term, offset, infinitePageSize, signal), initial)
+  const entries = useRef<HTMLUListElement>(null)
+  const restored = useRef(false)
+  const needsMore = list.hasMore && (list.snapshot?.nextOffset ?? 0) < (cached?.pages.nextOffset ?? 0)
+  useEffect(() => {
+    if (needsMore && !list.pending && !list.failed) list.loadMore()
+  }, [needsMore, list])
+  useLayoutEffect(() => {
+    if (!list.snapshot) return
+    saveHistory({ results: { term, revision, pages: list.snapshot } })
+    if (!needsMore && !restored.current) {
+      restored.current = true
+      if (previous?.entryId) entries.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(previous.entryId)}"]`)?.focus({ preventScroll: true })
+      if (previous?.scrollY) window.scrollTo(0, previous.scrollY)
+    }
+  }, [previous, saveHistory, term, revision, list.snapshot, needsMore])
+  useLayoutEffect(() => {
+    const route = window.location.hash
+    function rememberScroll() { if (restored.current && window.location.hash === route) saveHistory({ scrollY: window.scrollY }) }
+    window.addEventListener('scroll', rememberScroll, { passive: true })
+    return () => window.removeEventListener('scroll', rememberScroll)
+  }, [saveHistory])
   if (!list.items.length) {
     if (list.pending || list.failed) return <LoadState failed={list.failed} retry={list.retry} loading="Loading folders and songs…" />
     return <EmptyState title={term ? 'No folders or songs match that search.' : 'No folders or songs here yet.'}>
@@ -165,11 +199,11 @@ function CatalogueList({ repository, folderId, term, view, organizer, downloadin
   }
 
   return <>
-    <ul className={`library-entries library-entries-${view}`}>{list.items.map((entry) => {
+    <ul ref={entries} className={`library-entries library-entries-${view}`}>{list.items.map((entry) => {
       const href = entry.kind === 'folder' ? folderHref(entry.id) : songHref(entry.id)
       const Icon = entry.kind === 'folder' ? Folder : Music2
       return <li className="library-entry" data-entry-kind={entry.kind} key={`${entry.kind}:${entry.id}`}>
-        <a className="library-entry-link" href={href}>
+        <a className="library-entry-link" href={href} data-entry-id={entry.id} onClick={() => saveHistory({ entryId: entry.id, scrollY: window.scrollY })}>
           <span className="list-icon"><Icon size={20} aria-hidden="true" /></span>
           <span className="library-entry-name"><strong>{entry.title}</strong><small>{entry.kind === 'folder' ? 'Folder' : entry.composer ?? 'Song'}</small></span>
         </a>
@@ -206,14 +240,20 @@ function SongFiles({ song, repository, files, linkedFileId, organizer, onChange 
   const [openedId, setOpenedId] = useState(linkedFileId)
   const [selection, setSelection] = useState<{ action: FileAction; file: StudyFile; href: string } | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
+  const materialList = useRef<HTMLDivElement>(null)
+  const listScroll = useRef(0)
   const items = files.result.status === 'ready' ? files.result.data : []
   const opened = items.find((file) => file.id === openedId)
   const bySection: Record<StudySection, StudyFile[]> = { score: [], lyrics: [], voices: [], audios: [] }
-  const materialTitle = opened?.title ?? (openedId ? 'Study file' : browsing && studySections[browsing])
   for (const file of items) bySection[sectionFor(file)].push(file)
+
+  useLayoutEffect(() => {
+    if (files.result.status === 'ready' && materialList.current) materialList.current.scrollTop = listScroll.current
+  }, [browsing, files.result.status])
 
   function openSection(section: StudySection) {
     setLinkCopied(false)
+    listScroll.current = 0
     const sectionFiles = bySection[section]
     if (sectionFiles.length === 1) setOpenedId(sectionFiles[0].id)
     else setBrowsing(section)
@@ -224,6 +264,11 @@ function SongFiles({ song, repository, files, linkedFileId, organizer, onChange 
     setOpenedId(null)
     setBrowsing(null)
     if (linkedFileId) window.location.hash = songHref(song.id)
+  }
+
+  function closePreview() {
+    if (browsing) setOpenedId(null)
+    else closeMaterial()
   }
 
   function selectFileAction(action: FileAction, file: StudyFile) {
@@ -245,7 +290,7 @@ function SongFiles({ song, repository, files, linkedFileId, organizer, onChange 
 
   return <>
     <div className="page-heading"><div><h1>{song.title}</h1>{song.composer && <p>{song.composer}</p>}</div></div>
-    {linkCopied && !materialTitle && <p className="file-link-notice" role="status">Link copied.</p>}
+    {linkCopied && !openedId && !browsing && <p className="file-link-notice" role="status">Link copied.</p>}
     {files.result.status !== 'ready' ? <section className="surface"><LoadState failed={files.result.status === 'error'} retry={files.retry} loading="Loading study materials…" /></section> : (
       <div className="material-grid">
         {sections.map(({ id, icon: Icon }) => {
@@ -258,40 +303,47 @@ function SongFiles({ song, repository, files, linkedFileId, organizer, onChange 
               <span className="material-description">{items.length > 1 ? `${items.length} items` : items[0]?.title ?? 'Nothing added yet'}</span>
             </button>
             {items.length === 1 && <div className="material-menu">{fileMenu(items[0])}</div>}
-            {(id === 'score' || id === 'lyrics') && items.length > 1 && <div className="material-menu"><FileGroupMenu title={label.toLowerCase()} files={items} organizer={organizer} onSelect={selectFileAction} /></div>}
             {organizer && <Button type="button" variant="outline" size="icon" className="material-add" aria-label={`Add ${label.toLowerCase()}`} onClick={() => setAdding(id)}><Plus /></Button>}
           </section>
         })}
       </div>
     )}
     {adding && <FileForm song={song} section={adding} repository={repository} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); onChange() }} />}
-    {selection ? <StudyFileDialog {...selection} songId={song.id} repository={repository} onClose={() => {
+    {browsing && <Modal title={studySections[browsing]} description={song.title} onClose={closeMaterial} className="material-dialog">
+      <div className="material-dialog-content" ref={materialList} onScroll={event => {
+        if (files.result.status === 'ready') listScroll.current = event.currentTarget.scrollTop
+      }}>
+        {linkCopied && !openedId && <p className="file-link-notice file-link-notice-dialog" role="status">Link copied.</p>}
+        {files.result.status !== 'ready' ? <LoadState failed={files.result.status === 'error'} retry={files.retry} loading="Loading study materials…" /> :
+          bySection[browsing].length ? <ul className="material-list">{bySection[browsing].map((file) => <li key={file.id}>
+            <button className="material-row-open" type="button" onClick={() => { setLinkCopied(false); setOpenedId(file.id) }}>
+              <span className="list-icon">{isDocument(file.kind) ? <FileText size={19} aria-hidden="true" /> : <Headphones size={19} aria-hidden="true" />}</span>
+              <span><strong>{file.title}</strong><small>{file.voice ?? (file.path ? fileKinds[file.kind] : 'Text')}</small></span>
+            </button>
+            {fileMenu(file)}
+          </li>)}</ul> : <EmptyState title="No files here yet." />}
+      </div>
+    </Modal>}
+    {opened?.kind === 'score' ? <ScoreViewer key={opened.id} file={opened} repository={repository}
+      onBack={browsing ? closePreview : undefined} onClose={closePreview} /> :
+      openedId && <Modal title={opened?.title ?? 'Study file'} description={song.title} onClose={closePreview} wide={Boolean(opened?.path && isDocument(opened.kind))} className="material-dialog">
+        <div className="material-dialog-content">
+          {linkCopied && <p className="file-link-notice file-link-notice-dialog" role="status">Link copied.</p>}
+          {files.result.status !== 'ready' ? <LoadState failed={files.result.status === 'error'} retry={files.retry} loading="Loading study materials…" /> :
+            opened ? <FilePreview key={opened.id} file={opened} songTitle={song.title} repository={repository} menu={isDocument(opened.kind) ? undefined : fileMenu(opened)} onBack={browsing ? closePreview : undefined} /> :
+              <EmptyState title="This file could not be found." />}
+        </div>
+      </Modal>}
+    {selection && <StudyFileDialog {...selection} songId={song.id} repository={repository} onClose={() => {
       setSelection(null)
       if (selection.action === 'delete') onChange()
     }} onSaved={(newTitle) => {
       if (newTitle) player.rename(selection.file.id, newTitle)
       if (selection.action === 'delete') player.stop(selection.file.id)
-      if (selection.action === 'delete' && openedId === selection.file.id) {
-        if (browsing) setOpenedId(null)
-        else closeMaterial()
-      }
+      if (selection.action === 'delete' && openedId === selection.file.id) closePreview()
       setSelection(null)
       onChange()
-    }} /> : materialTitle && <Modal title={materialTitle} description={song.title} onClose={closeMaterial} wide={Boolean(opened?.path && isDocument(opened.kind))} className="material-dialog">
-      <div className="material-dialog-content">
-      {linkCopied && <p className="file-link-notice file-link-notice-dialog" role="status">Link copied.</p>}
-      {files.result.status !== 'ready' ? <LoadState failed={files.result.status === 'error'} retry={files.retry} loading="Loading study materials…" /> :
-        opened ? <FilePreview key={opened.id} file={opened} songTitle={song.title} repository={repository} menu={isDocument(opened.kind) ? undefined : fileMenu(opened)} onBack={browsing ? () => setOpenedId(null) : undefined} /> :
-        openedId ? <EmptyState title="This file could not be found." /> :
-        browsing && (bySection[browsing].length ? <ul className="material-list">{bySection[browsing].map((file) => <li key={file.id}>
-          <button className="material-row-open" type="button" onClick={() => { setLinkCopied(false); setOpenedId(file.id) }}>
-            <span className="list-icon">{isDocument(file.kind) ? <FileText size={19} aria-hidden="true" /> : <Headphones size={19} aria-hidden="true" />}</span>
-            <span><strong>{file.title}</strong><small>{file.voice ?? (file.path ? fileKinds[file.kind] : 'Text')}</small></span>
-          </button>
-          {!isDocument(file.kind) && fileMenu(file)}
-        </li>)}</ul> : <EmptyState title="No files here yet." />)}
-      </div>
-    </Modal>}
+    }} />}
   </>
 }
 
@@ -307,10 +359,10 @@ function FilePreview({ file, songTitle, repository, menu, onBack }: {
   </div>
 }
 
-function DocumentPreview({ file, repository }: { file: StudyFile; repository: StudyRepository }) {
+function useDocumentResource(file: StudyFile, repository: StudyRepository) {
   const urls = useRef(new Set<string>())
   const resource = useLoad(file.id, async (signal) => {
-    if (file.path === null) return { text: await repository.readLyrics(file.id, signal) }
+    if (file.kind === 'lyrics' && file.path === null) return { text: await repository.readLyrics(file.id, signal) }
     const url = await repository.openFile(file)
     if (url.startsWith('blob:')) {
       if (signal.aborted) URL.revokeObjectURL(url)
@@ -322,6 +374,30 @@ function DocumentPreview({ file, repository }: { file: StudyFile; repository: St
     const activeUrls = urls.current
     return () => { for (const url of activeUrls) URL.revokeObjectURL(url); activeUrls.clear() }
   }, [])
+  return resource
+}
+
+function ScoreViewer({ file, repository, onBack, onClose }: {
+  file: StudyFile; repository: StudyRepository; onBack?: () => void; onClose: () => void
+}) {
+  const resource = useDocumentResource(file, repository)
+  const url = resource.result.status === 'ready' ? resource.result.data.url : undefined
+  const image = file.mediaType?.startsWith('image/')
+  const openLabel = `Open ${image ? 'image' : 'PDF'} in new tab`
+  return <Modal title={file.title} onClose={onClose} className="score-viewer" headerActions={<>
+    {onBack && <Button type="button" variant="ghost" size="icon" aria-label="Back to music sheets" title="Back to music sheets" onClick={onBack}><ArrowLeft /></Button>}
+    {url && <Button asChild variant="ghost" size="icon"><a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel} title={openLabel}><ExternalLink /></a></Button>}
+  </>}>
+    <div className="score-pages">
+      {!url ? <LoadState failed={resource.result.status === 'error'} retry={resource.retry} loading="Opening music sheet…" /> :
+        image ? <img src={url} alt={file.title} decoding="async" referrerPolicy="no-referrer" /> :
+        <iframe src={`${url}#view=FitH&pagemode=none`} title={file.title} referrerPolicy="no-referrer" />}
+    </div>
+  </Modal>
+}
+
+function DocumentPreview({ file, repository }: { file: StudyFile; repository: StudyRepository }) {
+  const resource = useDocumentResource(file, repository)
 
   if (resource.result.status !== 'ready') return <LoadState failed={resource.result.status === 'error'} retry={resource.retry} loading="Opening material…" />
   if (resource.result.data.text !== undefined) return <div className="lyrics-preview">{resource.result.data.text}</div>
